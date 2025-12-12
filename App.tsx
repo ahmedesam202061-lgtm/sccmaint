@@ -183,6 +183,22 @@ const App: React.FC = () => {
     handleSaveTeam(updatedTeam);
   };
 
+  const handleRenameDept = (oldName: string, newName: string) => {
+    if (!newName.trim() || oldName === newName) return;
+    
+    setData(prev => {
+        // 1. Update the departments list
+        const updatedDepts = (prev.departments || []).map(d => d === oldName ? newName : d);
+        
+        // 2. Update all teams associated with this department
+        const updatedTeams = (prev.teams || []).map(t => 
+            t.department === oldName ? { ...t, department: newName, updatedAt: Date.now() } : t
+        );
+
+        return { ...prev, departments: updatedDepts, teams: updatedTeams };
+    });
+  };
+
   // Chat Action
   const handleChatSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -799,6 +815,7 @@ const App: React.FC = () => {
         onAddUser={(u) => setData(prev => ({...prev, users: [...(prev.users || []), u]}))}
         onDeleteUser={(id) => setData(prev => ({...prev, users: (prev.users || []).filter(u => u.id !== id)}))}
         onUpdateDepts={(depts) => setData(prev => ({...prev, departments: depts}))}
+        onRenameDept={handleRenameDept}
         onImportData={(newData) => setData(newData)}
         currentData={data}
         onSaveFirebaseConfig={(config) => {

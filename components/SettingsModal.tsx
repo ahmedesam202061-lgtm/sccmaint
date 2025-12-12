@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { User, Role, AppData, FirebaseConfig } from '../types';
-import { X, UserPlus, Trash2, Download, Upload, Database, Settings, Cloud, AlertTriangle, KeyRound, FileText } from 'lucide-react';
+import { X, UserPlus, Trash2, Download, Upload, Database, Settings, Cloud, AlertTriangle, KeyRound, FileText, Edit2, Check } from 'lucide-react';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -11,6 +11,7 @@ interface SettingsModalProps {
   onAddUser: (u: User) => void;
   onDeleteUser: (id: string) => void;
   onUpdateDepts: (depts: string[]) => void;
+  onRenameDept: (oldName: string, newName: string) => void;
   onImportData: (data: AppData) => void;
   currentData: AppData;
   onSaveFirebaseConfig: (config: FirebaseConfig) => void;
@@ -19,12 +20,16 @@ interface SettingsModalProps {
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({ 
   isOpen, onClose, users, departments, currentUser, 
-  onAddUser, onDeleteUser, onUpdateDepts, onImportData, currentData, onSaveFirebaseConfig, onResetPassword
+  onAddUser, onDeleteUser, onUpdateDepts, onRenameDept, onImportData, currentData, onSaveFirebaseConfig, onResetPassword
 }) => {
   const [activeTab, setActiveTab] = useState<'users' | 'depts' | 'data' | 'cloud'>('users');
   const [newUser, setNewUser] = useState<Partial<User>>({ name: '', iqama: '', role: Role.SUPERVISOR });
   const [newDept, setNewDept] = useState('');
   const [firebaseJson, setFirebaseJson] = useState('');
+  
+  // State for renaming department
+  const [editingDeptIndex, setEditingDeptIndex] = useState<number | null>(null);
+  const [editDeptValue, setEditDeptValue] = useState('');
 
   if (!isOpen) return null;
 
@@ -49,6 +54,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       if(newDept && !departments.includes(newDept)) {
           onUpdateDepts([...departments, newDept]);
           setNewDept('');
+      }
+  };
+
+  const startEditingDept = (index: number, currentName: string) => {
+      setEditingDeptIndex(index);
+      setEditDeptValue(currentName);
+  };
+
+  const cancelEditingDept = () => {
+      setEditingDeptIndex(null);
+      setEditDeptValue('');
+  };
+
+  const saveEditedDept = (oldName: string) => {
+      if (editDeptValue.trim() && editDeptValue !== oldName) {
+          if (departments.includes(editDeptValue)) {
+              alert('هذا الاسم موجود بالفعل!');
+              return;
+          }
+          if (window.confirm(`هل أنت متأكد من تغيير اسم القسم من "${oldName}" إلى "${editDeptValue}"؟\nسيتم تحديث جميع الفرق المرتبطة بهذا القسم تلقائياً.`)) {
+              onRenameDept(oldName, editDeptValue);
+              setEditingDeptIndex(null);
+          }
+      } else {
+          setEditingDeptIndex(null);
       }
   };
 
@@ -233,11 +263,35 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </form>
                     <ul className="bg-white rounded shadow divide-y">
                         {departments.map((d, i) => (
-                            <li key={i} className="p-3 flex justify-between items-center">
-                                {d}
-                                <button type="button" onClick={() => handleDeleteDeptConfirm(d)} className="text-red-500 hover:text-red-700" title="حذف القسم">
-                                    <Trash2 size={16}/>
-                                </button>
+                            <li key={i} className="p-3 flex justify-between items-center h-16">
+                                {editingDeptIndex === i ? (
+                                    <div className="flex gap-2 flex-1 animate-in fade-in">
+                                        <input 
+                                            value={editDeptValue} 
+                                            onChange={e => setEditDeptValue(e.target.value)}
+                                            className="flex-1 border p-1 rounded"
+                                            autoFocus
+                                        />
+                                        <button onClick={() => saveEditedDept(d)} className="text-green-600 bg-green-50 p-1.5 rounded hover:bg-green-100" title="حفظ">
+                                            <Check size={18}/>
+                                        </button>
+                                        <button onClick={cancelEditingDept} className="text-gray-500 bg-gray-100 p-1.5 rounded hover:bg-gray-200" title="إلغاء">
+                                            <X size={18}/>
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <>
+                                        <span>{d}</span>
+                                        <div className="flex gap-2">
+                                            <button type="button" onClick={() => startEditingDept(i, d)} className="text-blue-500 hover:text-blue-700 bg-blue-50 p-1.5 rounded hover:bg-blue-100" title="تعديل اسم القسم">
+                                                <Edit2 size={16}/>
+                                            </button>
+                                            <button type="button" onClick={() => handleDeleteDeptConfirm(d)} className="text-red-500 hover:text-red-700 bg-red-50 p-1.5 rounded hover:bg-red-100" title="حذف القسم">
+                                                <Trash2 size={16}/>
+                                            </button>
+                                        </div>
+                                    </>
+                                )}
                             </li>
                         ))}
                     </ul>
