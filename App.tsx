@@ -9,7 +9,7 @@ import {
   LayoutDashboard, Users, Truck, LogOut, Settings as SettingsIcon, 
   Search, Filter, Download, MessageSquare, Send, Bot, Wifi, WifiOff, Sparkles, X, 
   ChevronDown, ChevronUp, Edit, Trash2, Power, User as UserIcon, Wrench, Info, AlertCircle,
-  Smartphone, Cpu, Hammer
+  Smartphone, Cpu, Hammer, Menu, RefreshCw
 } from 'lucide-react';
 
 const DEFAULT_DEPARTMENTS = ['كهرباء', 'ميكانيكا', 'سباكة', 'تكييف', 'عام'];
@@ -34,13 +34,15 @@ const App: React.FC = () => {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [data, setData] = useState<AppData>({ teams: [], users: [], departments: DEFAULT_DEPARTMENTS });
   const [isOnline, setIsOnline] = useState(false);
+  const [isDataLoaded, setIsDataLoaded] = useState(false); // To prevent showing login before data sync
   
   // UI State
   const [searchTerm, setSearchTerm] = useState('');
   const [filterDept, setFilterDept] = useState('all');
   const [filterStatus, setFilterStatus] = useState('all');
-  const [filterRented, setFilterRented] = useState<boolean | null>(null); // New filter for dashboard interaction
+  const [filterRented, setFilterRented] = useState<boolean | null>(null);
   const [expandedTeamId, setExpandedTeamId] = useState<string | null>(null);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false); // Mobile Menu Toggle
   
   // Modals
   const [isTeamModalOpen, setIsTeamModalOpen] = useState(false);
@@ -57,24 +59,23 @@ const App: React.FC = () => {
 
   // 1. Initial Load (Offline First, then Online Sync)
   useEffect(() => {
-    // Load local backup
+    // Load local backup first
     const localData = localStorage.getItem('maintenance_app_data');
     if (localData) {
       try {
         const parsed = JSON.parse(localData);
-        // Ensure arrays exist to prevent undefined errors
         setData({
           teams: sanitizeTeams(parsed.teams),
           users: Array.isArray(parsed.users) ? parsed.users : [],
           departments: Array.isArray(parsed.departments) ? parsed.departments : DEFAULT_DEPARTMENTS
         });
+        setIsDataLoaded(true); // We have local data, so we can render
       } catch (e) {
         console.error("Failed to parse local data", e);
       }
     }
     
     // Initialize Firebase
-    // Check if user has a custom config overrides in localStorage
     const fbConfigStr = localStorage.getItem('firebase_config');
     let customConfig: FirebaseConfig | undefined = undefined;
     if (fbConfigStr) {
@@ -85,23 +86,26 @@ const App: React.FC = () => {
       }
     }
 
-    // Initialize with custom config or fall back to default internal config
     if (initFirebase(customConfig)) {
       setIsOnline(true);
       // Subscribe to updates
       subscribeToData((cloudData) => {
         if (cloudData) {
-            // Sanitize cloud data to ensure arrays exist (Firebase might return null for empty lists)
             const safeData: AppData = {
                 teams: sanitizeTeams(cloudData.teams),
                 users: Array.isArray(cloudData.users) ? cloudData.users : [],
                 departments: Array.isArray(cloudData.departments) ? cloudData.departments : DEFAULT_DEPARTMENTS
             };
             setData(safeData);
-            // Backup to local storage
             localStorage.setItem('maintenance_app_data', JSON.stringify(safeData));
         }
+        setIsDataLoaded(true); // Data synced from cloud
       });
+      
+      // Fallback: If no data comes from cloud in 2 seconds (e.g. empty DB), allow render
+      setTimeout(() => setIsDataLoaded(true), 2000);
+    } else {
+        setIsDataLoaded(true); // Offline mode, proceed with local data
     }
   }, []);
 
@@ -115,7 +119,7 @@ const App: React.FC = () => {
     }
   }, [data, isOnline]);
 
-  // 3. Generate Summary when data changes (Debounced ideally, but here simple)
+  // 3. Generate Summary - ONLY ON LOAD or if empty to save Quota
   useEffect(() => {
     if (process.env.API_KEY && data.teams && data.teams.length > 0 && !aiSummary) {
         setLoadingSummary(true);
@@ -125,7 +129,7 @@ const App: React.FC = () => {
                 setLoadingSummary(false);
             });
     }
-  }, [data.teams]);
+  }, [data.teams]); // Dependent on data.teams, but checks !aiSummary
 
   // Actions
   const handleLogin = (user: User) => {
@@ -134,6 +138,7 @@ const App: React.FC = () => {
 
   const handleLogout = () => {
     setCurrentUser(null);
+    setIsMobileMenuOpen(false);
   };
 
   const handleResetPassword = (userId: string) => {
@@ -163,7 +168,7 @@ const App: React.FC = () => {
         }
         return { ...prev, teams: newTeams };
     });
-    setAiSummary(''); // Invalidate summary
+    // Removed setAiSummary('') to prevent auto-API call on every save
   };
 
   const handleDeleteTeam = (team: Team) => {
@@ -173,7 +178,7 @@ const App: React.FC = () => {
         ...prev, 
         teams: (prev.teams || []).filter(t => t.id !== team.id) 
     }));
-    setAiSummary('');
+    // Removed setAiSummary('') to prevent auto-API call
   };
 
   const handleToggleStatus = (e: React.MouseEvent, team: Team) => {
@@ -187,14 +192,10 @@ const App: React.FC = () => {
     if (!newName.trim() || oldName === newName) return;
     
     setData(prev => {
-        // 1. Update the departments list
         const updatedDepts = (prev.departments || []).map(d => d === oldName ? newName : d);
-        
-        // 2. Update all teams associated with this department
         const updatedTeams = (prev.teams || []).map(t => 
             t.department === oldName ? { ...t, department: newName, updatedAt: Date.now() } : t
         );
-
         return { ...prev, departments: updatedDepts, teams: updatedTeams };
     });
   };
@@ -217,7 +218,6 @@ const App: React.FC = () => {
 
   // Export CSV
   const handleExportCSV = () => {
-    // 1. Determine max drivers and max technicians across all teams to create enough columns
     let maxDrivers = 0;
     let maxTechs = 0;
 
@@ -226,37 +226,26 @@ const App: React.FC = () => {
         if ((t.technicians || []).length > maxTechs) maxTechs = (t.technicians || []).length;
     });
 
-    // 2. Build Headers
     const headers = [
-        'رقم المركبة', 
-        'الموديل', 
-        'الحالة', 
-        'القسم', 
-        'الوردية',
-        'مستأجرة؟',
-        'شركة التأجير'
+        'رقم المركبة', 'الموديل', 'الحالة', 'القسم', 'الوردية', 'مستأجرة؟', 'شركة التأجير'
     ];
 
-    // Add Driver Headers
     for (let i = 1; i <= maxDrivers; i++) {
         headers.push(`سائق ${i}`);
         headers.push(`إقامة سائق ${i}`);
     }
 
-    // Add Technician Headers
     for (let i = 1; i <= maxTechs; i++) {
         headers.push(`فني ${i}`);
         headers.push(`إقامة فني ${i}`);
     }
     
-    // Add Mobile/SIM/Tools Headers
     headers.push('يوجد جوال؟');
     headers.push('نوع الجوال');
     headers.push('سيريال الجوال');
     headers.push('سيريال الشريحة');
     headers.push('الأدوات');
 
-    // Helper to escape CSV fields
     const escapeCsvField = (field: any): string => {
         if (field === null || field === undefined) return '';
         const stringValue = String(field);
@@ -266,33 +255,24 @@ const App: React.FC = () => {
         return stringValue;
     };
 
-    // 3. Build Rows
     const rows = filteredTeams.map(t => {
         const row = [
-            t.vehicleId, 
-            t.vehicleModel, 
-            t.status, 
-            t.department, 
-            t.shift,
-            t.isRented ? 'نعم' : 'لا',
-            t.rentalCompany || '-'
+            t.vehicleId, t.vehicleModel, t.status, t.department, t.shift,
+            t.isRented ? 'نعم' : 'لا', t.rentalCompany || '-'
         ];
 
-        // Fill Drivers
         for (let i = 0; i < maxDrivers; i++) {
             const driver = (t.drivers || [])[i];
             row.push(driver ? driver.name : '');
             row.push(driver ? driver.iqama : '');
         }
 
-        // Fill Technicians
         for (let i = 0; i < maxTechs; i++) {
             const tech = (t.technicians || [])[i];
             row.push(tech ? tech.name : '');
             row.push(tech ? tech.iqama : '');
         }
         
-        // Mobile & Tools
         row.push(t.hasMobile ? 'نعم' : 'لا');
         row.push(t.mobileType || '-');
         row.push(t.mobileSerial || '-');
@@ -302,7 +282,6 @@ const App: React.FC = () => {
         return row.map(escapeCsvField);
     });
     
-    // Add BOM for Excel Arabic support
     const csvContent = "data:text/csv;charset=utf-8,\uFEFF" 
         + [headers.map(escapeCsvField).join(','), ...rows.map(e => e.join(','))].join('\n');
     
@@ -317,7 +296,6 @@ const App: React.FC = () => {
 
   // Filter Logic
   const filteredTeams = useMemo(() => {
-    // Safely access data.teams
     const teams = data.teams || [];
     return teams.filter(team => {
       const drivers = team.drivers || [];
@@ -337,11 +315,9 @@ const App: React.FC = () => {
     });
   }, [data.teams, searchTerm, filterDept, filterStatus, filterRented]);
 
-  // Dashboard Click Handlers
   const handleStatClick = (type: 'all' | 'active' | 'rented' | 'inactive') => {
       setFilterDept('all');
       setSearchTerm('');
-      
       if (type === 'all') {
           setFilterStatus('all');
           setFilterRented(null);
@@ -355,14 +331,31 @@ const App: React.FC = () => {
           setFilterStatus('all');
           setFilterRented(true);
       }
+      setIsMobileMenuOpen(false); // Close menu on mobile if open
   };
 
-  // Role Checks
   const canEdit = currentUser?.role && [Role.PROJECT_MANAGER, Role.MAINTENANCE_MANAGER, Role.DEVELOPER].includes(currentUser.role);
-  // Ensure Maintenance Manager can manage users/settings
   const canManageUsers = currentUser?.role && [Role.PROJECT_MANAGER, Role.MAINTENANCE_MANAGER, Role.DEVELOPER].includes(currentUser.role);
-  // Supervisor can change status
   const canChangeStatus = currentUser?.role && [Role.PROJECT_MANAGER, Role.MAINTENANCE_MANAGER, Role.DEVELOPER, Role.SUPERVISOR].includes(currentUser.role);
+
+  const activeCount = data.teams ? data.teams.filter(t => t.status === TeamStatus.ACTIVE).length : 0;
+  const inactiveCount = data.teams ? data.teams.filter(t => t.status === TeamStatus.INACTIVE).length : 0;
+  const rentedCount = data.teams ? data.teams.filter(t => t.isRented).length : 0;
+  const totalCount = data.teams ? data.teams.length : 0;
+  const techCount = data.teams ? data.teams.reduce((acc, t) => acc + (t.technicians || []).length, 0) : 0;
+  const driverCount = data.teams ? data.teams.reduce((acc, t) => acc + (t.drivers || []).length, 0) : 0;
+
+  const hasApiKey = !!process.env.API_KEY;
+
+  // Show Loading Spinner until data is ready (prevents "Create Admin" loop)
+  if (!isDataLoaded) {
+      return (
+          <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center">
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mb-4"></div>
+              <p className="text-gray-500">جاري تحميل البيانات...</p>
+          </div>
+      );
+  }
 
   if (!currentUser) {
     return (
@@ -381,21 +374,35 @@ const App: React.FC = () => {
     );
   }
 
-  // Calculate stats for Dashboard
-  const activeCount = data.teams ? data.teams.filter(t => t.status === TeamStatus.ACTIVE).length : 0;
-  const inactiveCount = data.teams ? data.teams.filter(t => t.status === TeamStatus.INACTIVE).length : 0;
-  const rentedCount = data.teams ? data.teams.filter(t => t.isRented).length : 0;
-  const totalCount = data.teams ? data.teams.length : 0;
-  const techCount = data.teams ? data.teams.reduce((acc, t) => acc + (t.technicians || []).length, 0) : 0;
-  const driverCount = data.teams ? data.teams.reduce((acc, t) => acc + (t.drivers || []).length, 0) : 0;
-
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col md:flex-row">
-      {/* Sidebar */}
-      <aside className="w-full md:w-64 bg-slate-800 text-white flex flex-col sticky top-0 h-auto md:h-screen z-10">
-        <div className="p-6 border-b border-slate-700 flex items-center gap-3">
+      {/* Mobile Header */}
+      <div className="md:hidden bg-slate-800 text-white p-4 flex justify-between items-center sticky top-0 z-20 shadow-md">
+          <div className="flex items-center gap-2">
+            <Truck className="w-6 h-6 text-blue-400" />
+            <span className="font-bold">إدارة الصيانة</span>
+          </div>
+          <button onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)} className="p-1 rounded hover:bg-slate-700">
+              {isMobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
+          </button>
+      </div>
+
+      {/* Sidebar - Desktop: Sticky | Mobile: Fixed Overlay */}
+      <aside 
+        className={`
+            bg-slate-800 text-white flex-col z-30
+            md:w-64 md:sticky md:top-0 md:h-screen md:flex
+            ${isMobileMenuOpen ? 'fixed inset-0 flex' : 'hidden'}
+        `}
+      >
+        <div className="p-6 border-b border-slate-700 hidden md:flex items-center gap-3">
           <Truck className="w-8 h-8 text-blue-400" />
           <h1 className="font-bold text-lg">إدارة الصيانة</h1>
+        </div>
+        
+        {/* Mobile Close Button */}
+        <div className="md:hidden p-4 flex justify-end border-b border-slate-700">
+             <button onClick={() => setIsMobileMenuOpen(false)} className="text-gray-400 hover:text-white"><X size={24} /></button>
         </div>
         
         <div className="p-6 border-b border-slate-700">
@@ -417,14 +424,14 @@ const App: React.FC = () => {
             <LayoutDashboard size={20} /> لوحة التحكم
           </button>
           {canManageUsers && (
-            <button onClick={() => setIsSettingsOpen(true)} className="w-full flex items-center gap-3 p-3 text-gray-300 hover:bg-slate-700 rounded-lg transition">
+            <button onClick={() => { setIsSettingsOpen(true); setIsMobileMenuOpen(false); }} className="w-full flex items-center gap-3 p-3 text-gray-300 hover:bg-slate-700 rounded-lg transition">
                 <SettingsIcon size={20} /> الإعدادات
             </button>
           )}
         </nav>
 
         <div className="p-4">
-            <button onClick={() => setIsChatOpen(true)} className="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2 px-4 rounded-lg flex items-center justify-center gap-2 transition-colors text-sm">
+            <button onClick={() => { setIsChatOpen(true); setIsMobileMenuOpen(false); }} className="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2 px-4 rounded-lg flex items-center justify-center gap-2 transition-colors text-sm">
                 <Bot size={18} /> محادثة الذكاء الاصطناعي
             </button>
         </div>
@@ -435,32 +442,42 @@ const App: React.FC = () => {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 p-4 md:p-8 overflow-y-auto h-screen">
+      <main className="flex-1 p-4 md:p-8 overflow-y-auto min-h-screen">
         
         {/* AI Insight Banner */}
-        {process.env.API_KEY && (
-            <div className="mb-8 bg-gradient-to-r from-indigo-600 to-purple-600 rounded-xl p-6 text-white shadow-lg relative overflow-hidden">
-                <div className="absolute top-0 right-0 p-4 opacity-10">
-                    <Bot size={100} />
+        <div className="mb-8 bg-gradient-to-r from-indigo-600 to-purple-600 rounded-xl p-6 text-white shadow-lg relative overflow-hidden">
+            <div className="absolute top-0 right-0 p-4 opacity-10">
+                <Bot size={100} />
+            </div>
+            <h2 className="text-lg font-bold flex items-center gap-2 mb-2">
+                <Sparkles className="text-yellow-300" /> رؤية الذكاء الاصطناعي
+            </h2>
+            
+            {!hasApiKey ? (
+                <div className="bg-white/10 p-3 rounded-lg border border-white/20">
+                     <p className="font-bold text-yellow-300 mb-1">⚠️ مفتاح الربط غير موجود (API Key Missing)</p>
+                     <p className="text-sm opacity-90">
+                        يرجى التأكد من إضافة <code>API_KEY</code> في إعدادات Vercel، ثم إعادة نشر المشروع (Redeploy).
+                     </p>
                 </div>
-                <h2 className="text-lg font-bold flex items-center gap-2 mb-2">
-                    <Sparkles className="text-yellow-300" /> رؤية الذكاء الاصطناعي
-                </h2>
-                <p className="text-indigo-100 text-sm leading-relaxed max-w-2xl">
-                    {loadingSummary ? 'جاري تحليل البيانات...' : aiSummary || 'لم يتم العثور على بيانات كافية للتحليل.'}
-                </p>
-                {!aiSummary && !loadingSummary && (
+            ) : (
+                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                    <p className="text-indigo-100 text-sm leading-relaxed max-w-2xl">
+                        {loadingSummary ? 'جاري تحليل البيانات...' : aiSummary || 'لا يوجد تحليل حالياً. اضغط على تحديث لبدء التحليل.'}
+                    </p>
                     <button 
                         onClick={() => { setLoadingSummary(true); generateDashboardSummary(data).then(s => {setAiSummary(s); setLoadingSummary(false)}); }} 
-                        className="mt-3 text-xs bg-white/20 hover:bg-white/30 px-3 py-1 rounded transition"
+                        className="text-xs bg-white/20 hover:bg-white/30 px-4 py-2 rounded-lg transition flex items-center gap-2 whitespace-nowrap"
+                        disabled={loadingSummary}
                     >
-                        تحديث التحليل
+                        <RefreshCw size={14} className={loadingSummary ? "animate-spin" : ""} /> 
+                        {loadingSummary ? 'جاري التحديث...' : 'تحديث التحليل'}
                     </button>
-                )}
-            </div>
-        )}
+                </div>
+            )}
+        </div>
 
-        {/* Stats - Interactive Cards Grid */}
+        {/* Stats Grid */}
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-8">
             {/* Total Teams */}
             <div 
@@ -531,7 +548,7 @@ const App: React.FC = () => {
 
         {/* Toolbar */}
         <div className="flex flex-col md:flex-row justify-between items-center gap-4 mb-6 bg-white p-4 rounded-lg shadow-sm">
-            <div className="flex flex-1 gap-2 w-full">
+            <div className="flex flex-col md:flex-row flex-1 gap-2 w-full">
                 <div className="relative flex-1">
                     <Search className="absolute right-3 top-3 text-gray-400 w-5 h-5" />
                     <input 
@@ -542,46 +559,47 @@ const App: React.FC = () => {
                         onChange={e => setSearchTerm(e.target.value)}
                     />
                 </div>
-                <div className="relative min-w-[150px]">
-                    <Filter className="absolute right-3 top-3 text-gray-400 w-4 h-4" />
+                <div className="flex gap-2">
+                    <div className="relative flex-1 md:flex-none md:min-w-[150px]">
+                        <Filter className="absolute right-3 top-3 text-gray-400 w-4 h-4" />
+                        <select 
+                            className="w-full pr-9 pl-2 py-2 border rounded-lg outline-none bg-white text-sm"
+                            value={filterDept}
+                            onChange={e => setFilterDept(e.target.value)}
+                        >
+                            <option value="all">كل الأقسام</option>
+                            {(data.departments || []).map(d => <option key={d} value={d}>{d}</option>)}
+                        </select>
+                    </div>
                     <select 
-                        className="w-full pr-9 pl-2 py-2 border rounded-lg outline-none bg-white text-sm"
-                        value={filterDept}
-                        onChange={e => setFilterDept(e.target.value)}
+                        className="flex-1 md:flex-none min-w-[120px] py-2 px-2 border rounded-lg outline-none bg-white text-sm"
+                        value={filterStatus}
+                        onChange={e => {
+                            setFilterStatus(e.target.value);
+                            if (e.target.value !== 'all') setFilterRented(null);
+                        }}
                     >
-                        <option value="all">كل الأقسام</option>
-                        {(data.departments || []).map(d => <option key={d} value={d}>{d}</option>)}
+                        <option value="all">كل الحالات</option>
+                        {Object.values(TeamStatus).map(s => <option key={s} value={s}>{s}</option>)}
                     </select>
                 </div>
-                <select 
-                    className="min-w-[120px] py-2 px-2 border rounded-lg outline-none bg-white text-sm"
-                    value={filterStatus}
-                    onChange={e => {
-                        setFilterStatus(e.target.value);
-                        if (e.target.value !== 'all') setFilterRented(null); // Reset rented filter if specific status chosen
-                    }}
-                >
-                    <option value="all">كل الحالات</option>
-                    {Object.values(TeamStatus).map(s => <option key={s} value={s}>{s}</option>)}
-                </select>
             </div>
-            <div className="flex gap-2">
-                <button onClick={handleExportCSV} className="flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-700">
+            <div className="flex gap-2 w-full md:w-auto">
+                <button onClick={handleExportCSV} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-700">
                     <Download size={18} /> تصدير
                 </button>
                 {canEdit && (
-                    <button onClick={() => { setEditingTeam(undefined); setIsTeamModalOpen(true); }} className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 shadow-md">
+                    <button onClick={() => { setEditingTeam(undefined); setIsTeamModalOpen(true); }} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 shadow-md">
                         + فريق جديد
                     </button>
                 )}
             </div>
         </div>
 
-        {/* Teams List (New Accordion Style) */}
-        <div className="space-y-3">
+        {/* Teams List */}
+        <div className="space-y-3 pb-20 md:pb-0">
             {filteredTeams.map(team => {
                 const isExpanded = expandedTeamId === team.id;
-                // Safety check for arrays
                 const drivers = team.drivers || [];
                 const technicians = team.technicians || [];
                 const tools = team.tools || [];
@@ -591,7 +609,7 @@ const App: React.FC = () => {
                         key={team.id} 
                         className={`bg-white border rounded-lg overflow-hidden transition-all duration-300 hover:bg-blue-50 hover:shadow-md ${isExpanded ? 'shadow-lg ring-1 ring-blue-200' : 'shadow-sm'}`}
                     >
-                        {/* Header - Compact View */}
+                        {/* Header */}
                         <div 
                             className="p-3 flex flex-col md:flex-row justify-between items-center cursor-pointer" 
                             onClick={() => setExpandedTeamId(isExpanded ? null : team.id)}
@@ -601,7 +619,7 @@ const App: React.FC = () => {
                                     <Truck size={20} />
                                 </div>
                                 <div className="flex-1">
-                                    <div className="flex items-center gap-2">
+                                    <div className="flex items-center gap-2 flex-wrap">
                                         <h3 className="font-bold text-gray-800">{team.vehicleId}</h3>
                                         <span className="text-xs bg-gray-100 px-2 py-0.5 rounded text-gray-600">{team.department}</span>
                                         {team.isRented && <span className="text-xs bg-orange-100 text-orange-600 px-2 py-0.5 rounded">إيجار</span>}
@@ -637,9 +655,7 @@ const App: React.FC = () => {
                         {isExpanded && (
                             <div className="border-t bg-gray-50 p-4 animate-in slide-in-from-top-2 duration-200">
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                    {/* Column 1: Details & Assets */}
                                     <div className="space-y-3">
-                                        {/* Vehicle Info */}
                                         <div className="bg-white p-3 rounded border">
                                             <h4 className="text-xs font-bold text-gray-500 mb-2 uppercase tracking-wide flex items-center gap-2">
                                                 <Info size={16} className="text-blue-500" />
@@ -653,7 +669,6 @@ const App: React.FC = () => {
                                             </div>
                                         </div>
 
-                                        {/* Mobile & SIM */}
                                         {team.hasMobile && (
                                             <div className="bg-white p-3 rounded border border-indigo-100">
                                                 <h4 className="text-xs font-bold text-gray-500 mb-2 uppercase tracking-wide flex items-center gap-2">
@@ -678,9 +693,7 @@ const App: React.FC = () => {
                                         )}
                                     </div>
 
-                                    {/* Column 2: Staff & Tools */}
                                     <div className="space-y-3">
-                                        {/* Drivers */}
                                         <div className="bg-white p-3 rounded border border-blue-200">
                                             <div className="flex items-center gap-2 mb-2 border-b border-blue-100 pb-2">
                                                 <Users size={16} className="text-blue-600" />
@@ -697,7 +710,6 @@ const App: React.FC = () => {
                                             </div>
                                         </div>
 
-                                        {/* Technicians */}
                                         <div className="bg-white p-3 rounded border border-green-200">
                                             <div className="flex items-center gap-2 mb-2 border-b border-green-100 pb-2">
                                                  <Wrench size={16} className="text-green-600" />
@@ -714,7 +726,6 @@ const App: React.FC = () => {
                                             </div>
                                         </div>
 
-                                        {/* Tools */}
                                         <div className="bg-white p-3 rounded border border-gray-300">
                                              <div className="flex items-center gap-2 mb-2 border-b border-gray-200 pb-2">
                                                  <Hammer size={16} className="text-gray-600" />

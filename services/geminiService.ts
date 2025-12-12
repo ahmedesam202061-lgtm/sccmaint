@@ -42,8 +42,11 @@ export const askGemini = async (question: string, contextData: AppData): Promise
     });
 
     return response.text || "لم أستطع توليد إجابة.";
-  } catch (error) {
+  } catch (error: any) {
     console.error("Gemini Error:", error);
+    if (error?.status === 429 || error?.toString().includes('429') || error?.toString().includes('quota')) {
+        return "⚠️ عذراً، تم تجاوز حد الاستخدام المسموح به للمساعد الذكي حالياً. يرجى المحاولة لاحقاً.";
+    }
     return "حدث خطأ أثناء الاتصال بالمساعد الذكي.";
   }
 };
@@ -72,8 +75,17 @@ export const generateDashboardSummary = async (contextData: AppData): Promise<st
     });
 
     return response.text || "";
-  } catch (error) {
+  } catch (error: any) {
     console.error("Gemini Summary Error:", error);
+    // Handle Quota Exceeded
+    if (
+        error?.status === 429 || 
+        error?.response?.status === 429 || 
+        error?.toString().includes('429') || 
+        error?.toString().includes('quota')
+    ) {
+        return "⚠️ تم تجاوز الحد المسموح به للذكاء الاصطناعي (Quota Exceeded). يمكنك المحاولة يدوياً لاحقاً.";
+    }
     return "";
   }
 };
