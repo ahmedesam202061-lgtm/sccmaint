@@ -4,7 +4,7 @@ import { Lock, User as UserIcon, LogIn } from 'lucide-react';
 
 interface LoginScreenProps {
   users: User[];
-  onLogin: (user: User) => void;
+  onLogin: (user: User, remember: boolean) => void;
   onRegisterAdmin: (user: User) => void;
   onUpdatePassword: (userId: string, pass: string) => void;
 }
@@ -13,6 +13,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ users, onLogin, onRegi
   const [iqama, setIqama] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState(''); // Only for first admin
+  const [rememberMe, setRememberMe] = useState(false);
+  
   // FIX: Calculate isFirstRun directly from props, don't use useState so it updates when users are loaded
   const isFirstRun = users.length === 0;
   
@@ -61,14 +63,14 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ users, onLogin, onRegi
         return;
       }
 
-      onLogin(user);
+      onLogin(user, rememberMe);
     } else if (setupMode === 'create_pass' && tempUser) {
         if(password.length < 4) {
             setError('كلمة المرور قصيرة جداً');
             return;
         }
         onUpdatePassword(tempUser.id, password);
-        onLogin({...tempUser, password});
+        onLogin({...tempUser, password}, rememberMe);
     }
   };
 
@@ -171,6 +173,21 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ users, onLogin, onRegi
             {error && (
                 <div className="bg-red-50 border-r-4 border-red-500 p-3 rounded-md animate-pulse">
                     <p className="text-red-600 text-sm font-medium text-center">{error}</p>
+                </div>
+            )}
+
+            {!isFirstRun && (
+                <div className="flex items-center gap-2 px-1">
+                    <input 
+                        type="checkbox" 
+                        id="rememberMe" 
+                        checked={rememberMe}
+                        onChange={e => setRememberMe(e.target.checked)}
+                        className="w-4 h-4 text-[#2e52a1] rounded border-gray-300 focus:ring-[#2e52a1] cursor-pointer"
+                    />
+                    <label htmlFor="rememberMe" className="text-sm text-gray-600 select-none cursor-pointer">
+                        الإبقاء متصلاً (تذكرني)
+                    </label>
                 </div>
             )}
 

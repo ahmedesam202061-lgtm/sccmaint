@@ -59,6 +59,17 @@ const App: React.FC = () => {
 
   // 1. Initial Load (Offline First, then Online Sync)
   useEffect(() => {
+    // Attempt to restore session
+    const savedSession = localStorage.getItem('maintenance_app_session');
+    if (savedSession) {
+        try {
+            setCurrentUser(JSON.parse(savedSession));
+        } catch (e) {
+            console.error("Session invalid", e);
+            localStorage.removeItem('maintenance_app_session');
+        }
+    }
+
     // Load local backup first
     const localData = localStorage.getItem('maintenance_app_data');
     if (localData) {
@@ -69,13 +80,14 @@ const App: React.FC = () => {
           users: Array.isArray(parsed.users) ? parsed.users : [],
           departments: Array.isArray(parsed.departments) ? parsed.departments : DEFAULT_DEPARTMENTS
         });
-        setIsDataLoaded(true); // We have local data, so we can render
+        // We set isDataLoaded true here so UI shows up, but we wait for Firebase before allowing sync
       } catch (e) {
         console.error("Failed to parse local data", e);
       }
     }
     
     // Initialize Firebase
+    // Try to get config from LocalStorage OR rely on the hardcoded/env default in firebaseService
     const fbConfigStr = localStorage.getItem('firebase_config');
     let customConfig: FirebaseConfig | undefined = undefined;
     if (fbConfigStr) {
@@ -111,13 +123,17 @@ const App: React.FC = () => {
 
   // 2. Persist to Local & Cloud on Change
   useEffect(() => {
+    // SECURITY GUARD: Never sync if data hasn't fully loaded yet. 
+    // This prevents overwriting the DB with empty initial state on reload.
+    if (!isDataLoaded) return;
+
     if ((data.users && data.users.length > 0) || (data.teams && data.teams.length > 0)) {
       localStorage.setItem('maintenance_app_data', JSON.stringify(data));
       if (isOnline) {
         syncData(data);
       }
     }
-  }, [data, isOnline]);
+  }, [data, isOnline, isDataLoaded]);
 
   // 3. Generate Summary - ONLY ON LOAD or if empty to save Quota
   useEffect(() => {
@@ -132,13 +148,19 @@ const App: React.FC = () => {
   }, [data.teams]); // Dependent on data.teams, but checks !aiSummary
 
   // Actions
-  const handleLogin = (user: User) => {
+  const handleLogin = (user: User, remember: boolean) => {
     setCurrentUser(user);
+    if (remember) {
+        localStorage.setItem('maintenance_app_session', JSON.stringify(user));
+    } else {
+        localStorage.removeItem('maintenance_app_session');
+    }
   };
 
   const handleLogout = () => {
     setCurrentUser(null);
     setIsMobileMenuOpen(false);
+    localStorage.removeItem('maintenance_app_session');
   };
 
   const handleResetPassword = (userId: string) => {
