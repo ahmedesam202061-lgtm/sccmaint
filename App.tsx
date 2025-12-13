@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { AppData, Role, Team, User, TeamStatus, FirebaseConfig } from './types';
+import { AppData, Role, Team, User, TeamStatus, FirebaseConfig, ShiftType } from './types';
 import { LoginScreen } from './components/LoginScreen';
 import { TeamModal } from './components/TeamModal';
 import { SettingsModal } from './components/SettingsModal';
@@ -191,6 +191,33 @@ const App: React.FC = () => {
         return { ...prev, teams: newTeams };
     });
     // Removed setAiSummary('') to prevent auto-API call on every save
+  };
+
+  const handleImportTeams = (newTeams: Partial<Team>[]) => {
+      // Process imported teams to ensure they have IDs and correct defaults
+      const processedTeams: Team[] = newTeams.map(t => ({
+          id: t.id || crypto.randomUUID(),
+          vehicleId: t.vehicleId || 'غير محدد',
+          vehicleModel: t.vehicleModel || '',
+          isRented: !!t.isRented,
+          rentalCompany: t.rentalCompany || '',
+          department: t.department || 'عام',
+          shift: t.shift as ShiftType || ShiftType.MORNING,
+          status: t.status as TeamStatus || TeamStatus.ACTIVE,
+          drivers: Array.isArray(t.drivers) ? t.drivers.map(d => ({...d, id: d.id || crypto.randomUUID()})) : [],
+          technicians: Array.isArray(t.technicians) ? t.technicians.map(tc => ({...tc, id: tc.id || crypto.randomUUID()})) : [],
+          tools: Array.isArray(t.tools) ? t.tools : [],
+          hasMobile: !!t.hasMobile,
+          mobileType: t.mobileType || '',
+          mobileSerial: t.mobileSerial || '',
+          simSerial: t.simSerial || '',
+          updatedAt: Date.now()
+      }));
+
+      setData(prev => ({
+          ...prev,
+          teams: [...(prev.teams || []), ...processedTeams]
+      }));
   };
 
   const handleDeleteTeam = (team: Team) => {
@@ -856,6 +883,7 @@ const App: React.FC = () => {
             window.location.reload(); 
         }}
         onResetPassword={handleResetPassword}
+        onImportTeams={handleImportTeams}
       />
     </div>
   );

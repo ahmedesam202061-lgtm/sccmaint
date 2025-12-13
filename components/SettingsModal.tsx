@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { User, Role, AppData, FirebaseConfig } from '../types';
-import { X, UserPlus, Trash2, Download, Upload, Database, Settings, Cloud, AlertTriangle, KeyRound, FileText, Edit2, Check } from 'lucide-react';
+import { User, Role, AppData, FirebaseConfig, Team } from '../types';
+import { X, UserPlus, Trash2, Download, Upload, Database, Settings, Cloud, AlertTriangle, KeyRound, FileText, Edit2, Check, Copy, FileSpreadsheet } from 'lucide-react';
+import * as XLSX from 'xlsx';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -16,11 +17,12 @@ interface SettingsModalProps {
   currentData: AppData;
   onSaveFirebaseConfig: (config: FirebaseConfig) => void;
   onResetPassword: (userId: string) => void;
+  onImportTeams?: (teams: Partial<Team>[]) => void;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({ 
   isOpen, onClose, users, departments, currentUser, 
-  onAddUser, onDeleteUser, onUpdateDepts, onRenameDept, onImportData, currentData, onSaveFirebaseConfig, onResetPassword
+  onAddUser, onDeleteUser, onUpdateDepts, onRenameDept, onImportData, currentData, onSaveFirebaseConfig, onResetPassword, onImportTeams
 }) => {
   const [activeTab, setActiveTab] = useState<'users' | 'depts' | 'data' | 'cloud'>('users');
   const [newUser, setNewUser] = useState<Partial<User>>({ name: '', iqama: '', role: Role.SUPERVISOR });
@@ -30,6 +32,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   // State for renaming department
   const [editingDeptIndex, setEditingDeptIndex] = useState<number | null>(null);
   const [editDeptValue, setEditDeptValue] = useState('');
+
+  // Bulk Import State
+  const [importTeamsJson, setImportTeamsJson] = useState('');
 
   if (!isOpen) return null;
 
@@ -146,6 +151,101 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           }
       };
       reader.readAsText(file);
+  };
+
+  // --- EXCEL IMPORT LOGIC ---
+  
+  const downloadExcelTemplate = () => {
+      const headers = [
+          'رقم المركبة', 'الموديل', 'القسم', 'الوردية (صباحي/مسائي)', 'الحالة (نشط/متوقف)', 'مستأجرة (نعم/لا)', 'شركة التأجير', 
+          'اسم السائق 1', 'هوية السائق 1', 'اسم السائق 2', 'هوية السائق 2',
+          'اسم الفني 1', 'هوية الفني 1', 'اسم الفني 2', 'هوية الفني 2',
+          'يوجد جوال (نعم/لا)', 'نوع الجوال', 'سيريال الجوال', 'سيريال الشريحة'
+      ];
+      const data = [
+          ['أ ب ج 1234', 'تويوتا 2023', 'كهرباء', 'صباحي', 'نشط', 'لا', '', 'محمد علي', '1234567890', '', '', 'أحمد حسن', '2345678901', '', '', 'نعم', 'Samsung', 'SN123', 'SIM123']
+      ];
+      
+      const ws = XLSX.utils.aoa_to_sheet([headers, ...data]);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "الفرق");
+      XLSX.writeFile(wb, "نموذج_استيراد_الفرق.xlsx");
+  };
+
+  const handleExcelImport = (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (!file || !onImportTeams) return;
+
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+          try {
+              const bstr = evt.target?.result;
+              const wb = XLSX.read(bstr, { type: 'binary' });
+              const wsName = wb.SheetNames[0];
+              const ws = wb.Sheets[wsName];
+              const data = XLSX.utils.sheet_to_json<any>(ws);
+
+              const teams: Partial<Team>[] = data.map((row) => {
+                  const drivers = [];
+                  if (row['اسم السائق 1']) drivers.push({ name: row['اسم السائق 1'], iqama: String(row['هوية السائق 1'] || '') });
+                  if (row['اسم السائق 2']) drivers.push({ name: row['اسم السائق 2'], iqama: String(row['هوية السائق 2'] || '') });
+
+                  const technicians = [];
+                  if (row['اسم الفني 1']) technicians.push({ name: row['اسم الفني 1'], iqama: String(row['هوية الفني 1'] || '') });
+                  if (row['اسم الفني 2']) technicians.push({ name: row['اسم الفني 2'], iqama: String(row['هوية الفني 2'] || '') });
+                  if (row['اسم الفني 3']) technicians.push({ name: row['اسم الفني 3'], iqama: String(row['هوية الفني 3'] || '') });
+
+                  return {
+                      vehicleId: String(row['رقم المركبة'] || 'غير محدد'),
+                      vehicleModel: String(row['الموديل'] || ''),
+                      department: String(row['القسم'] || 'عام'),
+                      shift: row['الوردية (صباحي/مسائي)']?.includes('مسائي') ? 'مسائي' : 'صباحي',
+                      status: row['الحالة (نشط/متوقف)']?.includes('متوقف') ? 'متوقف' : 'نشط',
+                      isRented: row['مستأجرة (نعم/لا)']?.includes('نعم') || false,
+                      rentalCompany: row['شركة التأجير'] || '',
+                      hasMobile: row['يوجد جوال (نعم/لا)']?.includes('نعم') || false,
+                      mobileType: row['نوع الجوال'] || '',
+                      mobileSerial: String(row['سيريال الجوال'] || ''),
+                      simSerial: String(row['سيريال الشريحة'] || ''),
+                      drivers,
+                      technicians,
+                      tools: [] // Excel import assumes no tools initially
+                  };
+              });
+
+              if (window.confirm(`تم العثور على ${teams.length} فريق في ملف Excel. هل تريد إضافتهم؟`)) {
+                  onImportTeams(teams);
+                  alert('تمت العملية بنجاح!');
+              }
+              
+          } catch (error) {
+              console.error(error);
+              alert('فشل قراءة ملف Excel. يرجى التأكد من استخدام القالب الصحيح.');
+          }
+      };
+      reader.readAsBinaryString(file);
+      // Reset input
+      e.target.value = '';
+  };
+
+  // --- END EXCEL IMPORT ---
+
+  const handleBulkImportTeams = () => {
+      if (!onImportTeams || !importTeamsJson.trim()) return;
+      try {
+          const teams = JSON.parse(importTeamsJson);
+          if (!Array.isArray(teams)) {
+              alert('يجب أن يكون الملف مصفوفة JSON (Array)');
+              return;
+          }
+          if (window.confirm(`سيتم إضافة ${teams.length} فريق. هل أنت متأكد؟`)) {
+              onImportTeams(teams);
+              setImportTeamsJson('');
+              alert('تمت إضافة الفرق بنجاح');
+          }
+      } catch (e) {
+          alert('خطأ في تنسيق JSON. تأكد من صحة الأقواس والفواصل.');
+      }
   };
 
   const saveCloudConfig = () => {
@@ -299,17 +399,69 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
 
             {activeTab === 'data' && (
-                <div className="flex flex-col gap-4 items-center justify-center h-full text-center">
-                    <Database size={48} className="text-gray-300" />
-                    <p className="max-w-md text-gray-500">يمكنك تصدير قاعدة البيانات كاملة كملف JSON للاحتفاظ بنسخة احتياطية، أو استعادة البيانات في حالة الفقدان.</p>
-                    <div className="flex gap-4">
-                        <button type="button" onClick={exportData} className="flex items-center gap-2 bg-blue-600 text-white px-6 py-3 rounded hover:bg-blue-700">
-                            <Download /> تصدير البيانات
-                        </button>
-                        <label className="flex items-center gap-2 bg-gray-600 text-white px-6 py-3 rounded hover:bg-gray-700 cursor-pointer">
-                            <Upload /> استيراد البيانات
-                            <input type="file" accept=".json" onChange={importData} className="hidden" />
-                        </label>
+                <div className="space-y-8">
+                    {/* EXCEL IMPORT SECTION */}
+                     <div className="bg-white p-6 rounded-lg shadow-sm border border-green-100">
+                         <h3 className="font-bold text-green-700 flex items-center gap-2 mb-3">
+                             <FileSpreadsheet size={20}/> استيراد من Excel
+                         </h3>
+                         <p className="text-sm text-gray-600 mb-4">
+                             يمكنك إضافة مئات الفرق دفعة واحدة عن طريق رفع ملف Excel.
+                         </p>
+                         
+                         <div className="flex flex-col md:flex-row gap-4 items-start">
+                             <button 
+                                onClick={downloadExcelTemplate}
+                                className="flex items-center gap-2 bg-gray-100 text-gray-700 px-4 py-2 rounded-lg text-sm hover:bg-gray-200 border"
+                             >
+                                 <Download size={16}/> تحميل نموذج Excel فارغ
+                             </button>
+                             
+                             <label className="flex items-center gap-2 bg-green-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-green-700 cursor-pointer shadow-md">
+                                 <Upload size={16}/> رفع ملف Excel وتعبئة البيانات
+                                 <input 
+                                    type="file" 
+                                    accept=".xlsx, .xls" 
+                                    onChange={handleExcelImport}
+                                    className="hidden" 
+                                 />
+                             </label>
+                         </div>
+                    </div>
+
+                    {/* Bulk Import Section */}
+                    <div className="bg-white p-4 rounded-lg shadow-sm border border-indigo-100">
+                         <h3 className="font-bold text-indigo-700 flex items-center gap-2 mb-2">
+                             <Copy size={18}/> إضافة فرق (JSON متقدم)
+                         </h3>
+                         <textarea 
+                             className="w-full h-24 border border-gray-300 rounded p-2 text-xs font-mono mb-3 bg-gray-50 focus:ring-2 focus:ring-indigo-500 outline-none"
+                             dir="ltr"
+                             placeholder='[{"vehicleId": "123", "department": "كهرباء", ...}]'
+                             value={importTeamsJson}
+                             onChange={e => setImportTeamsJson(e.target.value)}
+                         ></textarea>
+                         <button 
+                             onClick={handleBulkImportTeams} 
+                             className="bg-indigo-600 text-white px-4 py-2 rounded text-sm hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                             disabled={!importTeamsJson.trim()}
+                         >
+                             إضافة JSON
+                         </button>
+                    </div>
+
+                    <div className="flex flex-col gap-4 items-center justify-center text-center border-t pt-8">
+                        <Database size={48} className="text-gray-300" />
+                        <p className="max-w-md text-gray-500">يمكنك تصدير قاعدة البيانات كاملة كملف JSON للاحتفاظ بنسخة احتياطية، أو استعادة البيانات في حالة الفقدان.</p>
+                        <div className="flex gap-4">
+                            <button type="button" onClick={exportData} className="flex items-center gap-2 bg-blue-600 text-white px-6 py-3 rounded hover:bg-blue-700">
+                                <Download /> تصدير البيانات
+                            </button>
+                            <label className="flex items-center gap-2 bg-gray-600 text-white px-6 py-3 rounded hover:bg-gray-700 cursor-pointer">
+                                <Upload /> استيراد النسخة الاحتياطية (JSON)
+                                <input type="file" accept=".json" onChange={importData} className="hidden" />
+                            </label>
+                        </div>
                     </div>
                 </div>
             )}
