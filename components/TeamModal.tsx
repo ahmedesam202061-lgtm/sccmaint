@@ -13,6 +13,7 @@ interface TeamModalProps {
 export const TeamModal: React.FC<TeamModalProps> = ({ isOpen, onClose, onSave, departments, initialData }) => {
   const [formData, setFormData] = useState<Partial<Team>>({
     vehicleId: '',
+    vehicleCode: '',
     vehicleModel: '',
     isRented: false,
     rentalCompany: '',
@@ -37,6 +38,7 @@ export const TeamModal: React.FC<TeamModalProps> = ({ isOpen, onClose, onSave, d
       } else {
         setFormData({
           vehicleId: '',
+          vehicleCode: '',
           vehicleModel: '',
           isRented: false,
           rentalCompany: '',
@@ -118,6 +120,7 @@ export const TeamModal: React.FC<TeamModalProps> = ({ isOpen, onClose, onSave, d
     const team: Team = {
       id: initialData?.id || crypto.randomUUID(),
       vehicleId: formData.vehicleId || '',
+      vehicleCode: formData.vehicleCode || '',
       vehicleModel: formData.vehicleModel || '',
       isRented: !!formData.isRented,
       rentalCompany: formData.rentalCompany || '',
@@ -147,11 +150,17 @@ export const TeamModal: React.FC<TeamModalProps> = ({ isOpen, onClose, onSave, d
 
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-6">
           {/* Vehicle Info */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <label className="block text-sm font-medium text-gray-700">رقم اللوحة / المركبة</label>
               <input type="text" required className="mt-1 block w-full border rounded-md p-2" 
                 value={formData.vehicleId} onChange={e => setFormData({...formData, vehicleId: e.target.value})} />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700">كود السيارة</label>
+              <input type="text" className="mt-1 block w-full border rounded-md p-2" 
+                placeholder="مثال: CAR-01"
+                value={formData.vehicleCode} onChange={e => setFormData({...formData, vehicleCode: e.target.value})} />
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700">الموديل</label>

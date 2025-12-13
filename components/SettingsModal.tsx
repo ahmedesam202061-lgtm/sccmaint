@@ -157,16 +157,58 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   
   const downloadExcelTemplate = () => {
       const headers = [
-          'رقم المركبة', 'الموديل', 'القسم', 'الوردية (صباحي/مسائي)', 'الحالة (نشط/متوقف)', 'مستأجرة (نعم/لا)', 'شركة التأجير', 
+          'رقم المركبة', 'كود السيارة', 'الموديل', 
+          'القسم', // Should match app depts
+          'الوردية (صباحي/مسائي)', 'الحالة (نشط/متوقف)', 
+          'مستأجرة (نعم/لا)', 'شركة التأجير', 
           'اسم السائق 1', 'هوية السائق 1', 'اسم السائق 2', 'هوية السائق 2',
-          'اسم الفني 1', 'هوية الفني 1', 'اسم الفني 2', 'هوية الفني 2',
-          'يوجد جوال (نعم/لا)', 'نوع الجوال', 'سيريال الجوال', 'سيريال الشريحة'
+          'اسم الفني 1', 'هوية الفني 1', 
+          'اسم الفني 2', 'هوية الفني 2',
+          'اسم الفني 3', 'هوية الفني 3',
+          'اسم الفني 4', 'هوية الفني 4',
+          'يوجد جوال (نعم/لا)', 'نوع الجوال', 'سيريال الجوال', 'سيريال الشريحة',
+          'العدد والأدوات (مفصول بفاصلة)'
       ];
+
+      // Use the first available department as an example
+      const sampleDept = departments.length > 0 ? departments[0] : 'عام';
+
       const data = [
-          ['أ ب ج 1234', 'تويوتا 2023', 'كهرباء', 'صباحي', 'نشط', 'لا', '', 'محمد علي', '1234567890', '', '', 'أحمد حسن', '2345678901', '', '', 'نعم', 'Samsung', 'SN123', 'SIM123']
+          [
+            'أ ب ج 1234', 'A100', 'تويوتا 2023', sampleDept, 'صباحي', 'نشط', 
+            'لا', '', 
+            'محمد علي', '1000000001', '', '', 
+            'سعيد أحمد', '2000000001', 'خالد عمر', '2000000002', '', '', '', '',
+            'نعم', 'Samsung A12', 'SN123456', '8996600000',
+            'دريل، شنطة عدة، سلم'
+          ]
       ];
       
       const ws = XLSX.utils.aoa_to_sheet([headers, ...data]);
+      
+      // Set column widths for better readability in Excel
+      ws['!cols'] = [
+        { wch: 15 }, // Vehicle ID
+        { wch: 10 }, // Vehicle Code
+        { wch: 20 }, // Model
+        { wch: 15 }, // Dept
+        { wch: 15 }, // Shift
+        { wch: 15 }, // Status
+        { wch: 15 }, // Rented
+        { wch: 20 }, // Rental Co
+        { wch: 20 }, { wch: 12 }, // Driver 1
+        { wch: 20 }, { wch: 12 }, // Driver 2
+        { wch: 20 }, { wch: 12 }, // Tech 1
+        { wch: 20 }, { wch: 12 }, // Tech 2
+        { wch: 20 }, { wch: 12 }, // Tech 3
+        { wch: 20 }, { wch: 12 }, // Tech 4
+        { wch: 15 }, // Mobile
+        { wch: 15 }, // Mobile Type
+        { wch: 15 }, // SN
+        { wch: 15 }, // SIM
+        { wch: 30 }  // Tools
+      ];
+
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, "الفرق");
       XLSX.writeFile(wb, "نموذج_استيراد_الفرق.xlsx");
@@ -191,25 +233,41 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   if (row['اسم السائق 2']) drivers.push({ name: row['اسم السائق 2'], iqama: String(row['هوية السائق 2'] || '') });
 
                   const technicians = [];
+                  // Updated to support 4 technicians
                   if (row['اسم الفني 1']) technicians.push({ name: row['اسم الفني 1'], iqama: String(row['هوية الفني 1'] || '') });
                   if (row['اسم الفني 2']) technicians.push({ name: row['اسم الفني 2'], iqama: String(row['هوية الفني 2'] || '') });
                   if (row['اسم الفني 3']) technicians.push({ name: row['اسم الفني 3'], iqama: String(row['هوية الفني 3'] || '') });
+                  if (row['اسم الفني 4']) technicians.push({ name: row['اسم الفني 4'], iqama: String(row['هوية الفني 4'] || '') });
+
+                  // Helper for boolean fields (supports 'نعم', 'Yes', true)
+                  const parseBool = (val: any) => {
+                    if (typeof val === 'boolean') return val;
+                    const s = String(val || '').trim().toLowerCase();
+                    return s.includes('نعم') || s.includes('yes') || s === 'true';
+                  };
+
+                  // Helper for Tools (Split by comma)
+                  const parseTools = (val: any): string[] => {
+                      if (!val) return [];
+                      return String(val).split(/[,،]/).map(t => t.trim()).filter(t => t !== '');
+                  };
 
                   return {
                       vehicleId: String(row['رقم المركبة'] || 'غير محدد'),
+                      vehicleCode: String(row['كود السيارة'] || ''),
                       vehicleModel: String(row['الموديل'] || ''),
                       department: String(row['القسم'] || 'عام'),
-                      shift: row['الوردية (صباحي/مسائي)']?.includes('مسائي') ? 'مسائي' : 'صباحي',
-                      status: row['الحالة (نشط/متوقف)']?.includes('متوقف') ? 'متوقف' : 'نشط',
-                      isRented: row['مستأجرة (نعم/لا)']?.includes('نعم') || false,
+                      shift: String(row['الوردية (صباحي/مسائي)'] || '').includes('مسائي') ? 'مسائي' : 'صباحي',
+                      status: String(row['الحالة (نشط/متوقف)'] || '').includes('متوقف') ? 'متوقف' : 'نشط',
+                      isRented: parseBool(row['مستأجرة (نعم/لا)']),
                       rentalCompany: row['شركة التأجير'] || '',
-                      hasMobile: row['يوجد جوال (نعم/لا)']?.includes('نعم') || false,
+                      hasMobile: parseBool(row['يوجد جوال (نعم/لا)']),
                       mobileType: row['نوع الجوال'] || '',
                       mobileSerial: String(row['سيريال الجوال'] || ''),
                       simSerial: String(row['سيريال الشريحة'] || ''),
                       drivers,
                       technicians,
-                      tools: [] // Excel import assumes no tools initially
+                      tools: parseTools(row['العدد والأدوات (مفصول بفاصلة)'])
                   };
               });
 

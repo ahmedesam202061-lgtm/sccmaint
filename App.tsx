@@ -19,6 +19,7 @@ const sanitizeTeams = (teams: any[]): Team[] => {
   if (!Array.isArray(teams)) return [];
   return teams.map(t => ({
     ...t,
+    vehicleCode: t.vehicleCode || '', // Ensure vehicleCode exists
     drivers: Array.isArray(t.drivers) ? t.drivers : [],
     technicians: Array.isArray(t.technicians) ? t.technicians : [],
     tools: Array.isArray(t.tools) ? t.tools : [],
@@ -198,6 +199,7 @@ const App: React.FC = () => {
       const processedTeams: Team[] = newTeams.map(t => ({
           id: t.id || crypto.randomUUID(),
           vehicleId: t.vehicleId || 'غير محدد',
+          vehicleCode: t.vehicleCode || '',
           vehicleModel: t.vehicleModel || '',
           isRented: !!t.isRented,
           rentalCompany: t.rentalCompany || '',
@@ -276,7 +278,7 @@ const App: React.FC = () => {
     });
 
     const headers = [
-        'رقم المركبة', 'الموديل', 'الحالة', 'القسم', 'الوردية', 'مستأجرة؟', 'شركة التأجير'
+        'رقم المركبة', 'كود السيارة', 'الموديل', 'الحالة', 'القسم', 'الوردية', 'مستأجرة؟', 'شركة التأجير'
     ];
 
     for (let i = 1; i <= maxDrivers; i++) {
@@ -306,7 +308,7 @@ const App: React.FC = () => {
 
     const rows = filteredTeams.map(t => {
         const row = [
-            t.vehicleId, t.vehicleModel, t.status, t.department, t.shift,
+            t.vehicleId, t.vehicleCode || '', t.vehicleModel, t.status, t.department, t.shift,
             t.isRented ? 'نعم' : 'لا', t.rentalCompany || '-'
         ];
 
@@ -352,6 +354,7 @@ const App: React.FC = () => {
       
       const matchesSearch = 
         team.vehicleId.includes(searchTerm) || 
+        (team.vehicleCode || '').includes(searchTerm) ||
         drivers.some(d => d.name.includes(searchTerm) || d.iqama.includes(searchTerm)) ||
         technicians.some(t => t.name.includes(searchTerm) || t.iqama.includes(searchTerm)) ||
         (team.mobileSerial || '').includes(searchTerm);
@@ -670,6 +673,7 @@ const App: React.FC = () => {
                                 <div className="flex-1">
                                     <div className="flex items-center gap-2 flex-wrap">
                                         <h3 className="font-bold text-gray-800">{team.vehicleId}</h3>
+                                        {team.vehicleCode && <span className="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded font-mono dir-ltr">{team.vehicleCode}</span>}
                                         <span className="text-xs bg-gray-100 px-2 py-0.5 rounded text-gray-600">{team.department}</span>
                                         {team.isRented && <span className="text-xs bg-orange-100 text-orange-600 px-2 py-0.5 rounded">إيجار</span>}
                                         {team.hasMobile && <span className="text-xs bg-indigo-100 text-indigo-600 px-2 py-0.5 rounded flex items-center gap-1"><Smartphone size={12}/> جوال</span>}
@@ -714,6 +718,7 @@ const App: React.FC = () => {
                                                 <div className="text-gray-500">الموديل: <span className="text-gray-800">{team.vehicleModel}</span></div>
                                                 <div className="text-gray-500">الوردية: <span className="text-gray-800">{team.shift}</span></div>
                                                 <div className="text-gray-500">الحالة: <span className={`${team.status === TeamStatus.ACTIVE ? 'text-green-600' : 'text-red-600'} font-medium`}>{team.status}</span></div>
+                                                {team.vehicleCode && <div className="text-gray-500">الكود: <span className="text-gray-800 font-mono">{team.vehicleCode}</span></div>}
                                                 {team.isRented && <div className="text-gray-500 col-span-2">شركة التأجير: <span className="text-orange-600">{team.rentalCompany}</span></div>}
                                             </div>
                                         </div>

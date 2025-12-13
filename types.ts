@@ -26,6 +26,7 @@ export interface Staff {
 export interface Team {
   id: string;
   vehicleId: string;
+  vehicleCode?: string; // New Field: Car Code
   vehicleModel: string;
   isRented: boolean;
   rentalCompany?: string;
