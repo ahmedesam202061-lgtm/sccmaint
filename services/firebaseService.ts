@@ -1,6 +1,6 @@
 import * as firebaseApp from 'firebase/app';
-import { getDatabase, ref, set, onValue, Database, get, onDisconnect, push, remove } from 'firebase/database';
-import { AppData, FirebaseConfig } from '../types';
+import { getDatabase, ref, set, onValue, Database, get, onDisconnect, push, remove, update } from 'firebase/database';
+import { AppData, FirebaseConfig, ActivityLog } from '../types';
 
 // Workaround for firebase/app import issues in some environments
 const { initializeApp, getApps, getApp } = firebaseApp as any;
@@ -84,11 +84,22 @@ export const subscribeToData = (callback: (data: AppData) => void) => {
   const unsubscribe = onValue(dbRef, (snapshot) => {
     const data = snapshot.val();
     if (data) {
-        // We filter out internal nodes like 'presence' if they exist at root
-        // But usually presence is stored alongside or separate. 
-        // Our AppData interface doesn't have 'presence', so it will be ignored by TS,
-        // but let's be safe and return clean object.
-        const { presence, ...cleanData } = data; 
+        // Transform logs object to array if needed (since we now use push for logs)
+        let logsArray: ActivityLog[] = [];
+        if (data.logs) {
+            if (Array.isArray(data.logs)) {
+                logsArray = data.logs;
+            } else {
+                // Convert Firebase object map to array
+                logsArray = Object.values(data.logs);
+            }
+        }
+
+        const { presence, logs, ...rest } = data; 
+        const cleanData: AppData = {
+            ...rest,
+            logs: logsArray
+        };
         callback(cleanData as AppData);
     }
   });
@@ -96,24 +107,28 @@ export const subscribeToData = (callback: (data: AppData) => void) => {
   return unsubscribe;
 };
 
-// New Function: Handle Online Presence
+// Monitor Connection Status explicitly
+export const monitorConnection = (callback: (isConnected: boolean) => void) => {
+    if (!db) return () => {};
+    const connectedRef = ref(db, '.info/connected');
+    return onValue(connectedRef, (snap) => {
+        callback(!!snap.val());
+    });
+};
+
+// Handle Online Presence
 export const initPresence = (userId: string, callback: (onlineCount: number) => void) => {
     if (!db) return () => {};
 
     // 1. Reference to this user's connection
     const userStatusDatabaseRef = ref(db, `/presence/${userId}`);
     
-    // 2. Reference to the special '.info/connected' path in Firebase
+    // 2. Reference to the special '.info/connected' path
     const connectedRef = ref(db, '.info/connected');
 
     onValue(connectedRef, (snap) => {
         if (snap.val() === true) {
-            // We're connected (or reconnected)!
-            
-            // Remove this device when we disconnect (close tab)
             onDisconnect(userStatusDatabaseRef).remove();
-
-            // Set our status to true
             set(userStatusDatabaseRef, {
                 online: true,
                 lastSeen: Date.now()
@@ -125,7 +140,6 @@ export const initPresence = (userId: string, callback: (onlineCount: number) => 
     const presenceRef = ref(db, '/presence');
     const unsubscribe = onValue(presenceRef, (snap) => {
         if (snap.exists()) {
-            // Simply count the keys
             const count = Object.keys(snap.val()).length;
             callback(count);
         } else {
@@ -134,6 +148,17 @@ export const initPresence = (userId: string, callback: (onlineCount: number) => 
     });
 
     return unsubscribe;
+};
+
+// CRITICAL: New function to atomically push logs without overwriting other data
+export const pushActivityLog = async (log: ActivityLog): Promise<void> => {
+    if (!db) return;
+    try {
+        const logsRef = ref(db, 'logs');
+        await push(logsRef, log);
+    } catch (error) {
+        console.error("Log Push Error:", error);
+    }
 };
 
 export const syncData = async (data: AppData): Promise<void> => {
@@ -145,28 +170,22 @@ export const syncData = async (data: AppData): Promise<void> => {
   }
 
   try {
-    // We update root, but we need to be careful not to delete 'presence' node if it exists at root level.
-    // However, set(ref(db, '/'), data) replaces EVERYTHING at root.
-    // To avoid deleting presence, we should store app data in a sub-node or update children.
-    // BUT, changing DB structure now breaks compatibility with existing logic.
-    // SOLUTION: Read presence, merge, then set? No, that's race condition prone.
-    // BETTER SOLUTION: Update keys individually?
-    // EASIEST FOR NOW: Just use update() instead of set() for the main keys.
-    
     const updates: any = {};
     updates['/teams'] = data.teams || [];
     updates['/users'] = data.users || [];
     updates['/departments'] = data.departments || [];
-    updates['/logs'] = data.logs || [];
-
-    // Use update on root to preserve other nodes like 'presence'
-    // @ts-ignore
-    await firebaseApp.update ? firebaseApp.update(ref(db), updates) : set(ref(db, '/'), data); 
     
-    // Fallback if update isn't available via simple import (it is in v9 modular)
-    // Importing update explicitly
-    const { update } = await import('firebase/database');
-    await update(ref(db), updates);
+    // NOTE: We DO NOT sync logs here anymore to prevent overwriting.
+    // Logs are strictly append-only via pushActivityLog.
+    
+    // We try to use update() to be safer, fallback to direct import if needed
+    try {
+       await update(ref(db), updates);
+    } catch (e) {
+       // Fallback for some bundle issues
+       const { update: updateFn } = await import('firebase/database');
+       await updateFn(ref(db), updates);
+    }
 
   } catch (error) {
     console.error("Sync Error:", error);

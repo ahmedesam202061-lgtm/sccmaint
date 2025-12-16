@@ -1,11 +1,11 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { AppData, Role, Team, User, TeamStatus, FirebaseConfig, ShiftType, ActivityLog, MobileAsset } from './types';
 import { LoginScreen } from './components/LoginScreen';
 import { TeamModal } from './components/TeamModal';
 import { SettingsModal } from './components/SettingsModal';
 import { ConfirmationModal } from './components/ConfirmationModal'; 
 import { ActivityLogModal } from './components/ActivityLogModal'; 
-import { initFirebase, subscribeToData, syncData, initPresence } from './services/firebaseService';
+import { initFirebase, subscribeToData, syncData, initPresence, monitorConnection, pushActivityLog } from './services/firebaseService';
 import { askGemini, generateDashboardSummary } from './services/geminiService';
 import { 
   LayoutDashboard, Users, Truck, LogOut, Settings as SettingsIcon, 
@@ -55,9 +55,10 @@ const App: React.FC = () => {
   // State
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [data, setData] = useState<AppData>({ teams: [], users: [], departments: DEFAULT_DEPARTMENTS, logs: [] });
-  const [isOnline, setIsOnline] = useState(false);
+  const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [isDataLoaded, setIsDataLoaded] = useState(false);
-  const [syncStatus, setSyncStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [syncStatus, setSyncStatus] = useState<'idle' | 'saving' | 'saved' | 'error' | 'offline'>('idle');
+  const [lastError, setLastError] = useState<string | null>(null);
   const [onlineUsersCount, setOnlineUsersCount] = useState<number>(0);
   
   // UI State
@@ -91,7 +92,7 @@ const App: React.FC = () => {
   const [aiSummary, setAiSummary] = useState<string>('');
   const [loadingSummary, setLoadingSummary] = useState(false);
 
-  // 1. Initial Load
+  // 1. Initial Load & Listeners
   useEffect(() => {
     const savedSession = localStorage.getItem('maintenance_app_session');
     if (savedSession) {
@@ -126,8 +127,9 @@ const App: React.FC = () => {
       } catch (e) {}
     }
 
+    // Initialize Firebase and set up listeners
     if (initFirebase(customConfig)) {
-      setIsOnline(true);
+      // 1. Listen for data changes
       subscribeToData((cloudData) => {
         if (cloudData) {
             const safeData: AppData = {
@@ -136,21 +138,39 @@ const App: React.FC = () => {
                 departments: Array.isArray(cloudData.departments) ? cloudData.departments : DEFAULT_DEPARTMENTS,
                 logs: Array.isArray(cloudData.logs) ? cloudData.logs : []
             };
+            // IMPORTANT: We only update state from cloud. We DO NOT auto-sync back to avoid loops.
             setData(safeData);
             localStorage.setItem('maintenance_app_data', JSON.stringify(safeData));
         }
         setIsDataLoaded(true);
       });
+
+      // 2. Listen for connection status explicitly
+      monitorConnection((connected) => {
+          setIsOnline(connected);
+          if (connected && syncStatus === 'offline') {
+              setSyncStatus('idle'); 
+          }
+      });
+      
       setTimeout(() => setIsDataLoaded(true), 2000);
     } else {
         setIsDataLoaded(true);
+    }
+
+    // Window online/offline listeners as fallback
+    window.addEventListener('online', () => setIsOnline(true));
+    window.addEventListener('offline', () => setIsOnline(false));
+
+    return () => {
+        window.removeEventListener('online', () => setIsOnline(true));
+        window.removeEventListener('offline', () => setIsOnline(false));
     }
   }, []);
 
   // 2. Presence System (Online Status)
   useEffect(() => {
     if (isOnline && currentUser) {
-        // Init presence for this user and listen for global count
         const unsubscribe = initPresence(currentUser.id, (count) => {
             setOnlineUsersCount(count);
         });
@@ -158,27 +178,34 @@ const App: React.FC = () => {
     }
   }, [isOnline, currentUser]);
 
-  // 3. Persist to Local & Cloud on Change
-  useEffect(() => {
-    if (!isDataLoaded) return;
-
-    if ((data.users && data.users.length > 0) || (data.teams && data.teams.length > 0)) {
-      localStorage.setItem('maintenance_app_data', JSON.stringify(data));
-      
-      if (isOnline) {
-        setSyncStatus('saving');
-        syncData(data)
-          .then(() => {
-             setSyncStatus('saved');
-             setTimeout(() => setSyncStatus('idle'), 3000);
-          })
-          .catch((err) => {
-             console.error("Sync failed", err);
-             setSyncStatus('error');
-          });
-      }
+  // Robust Sync Handler (Action-Based, not Effect-Based)
+  const executeSync = useCallback(async (dataToSync: AppData) => {
+    if (!isOnline) {
+        setSyncStatus('offline');
+        localStorage.setItem('maintenance_app_data', JSON.stringify(dataToSync));
+        return;
     }
-  }, [data, isOnline, isDataLoaded]);
+
+    setSyncStatus('saving');
+    setLastError(null);
+
+    try {
+        await syncData(dataToSync);
+        setSyncStatus('saved');
+        setTimeout(() => {
+            setSyncStatus(prev => prev === 'saved' ? 'idle' : prev);
+        }, 3000);
+    } catch (err: any) {
+        console.error("Sync failed", err);
+        setSyncStatus('error');
+        setLastError(err.message || 'فشل الاتصال بالخادم');
+    }
+  }, [isOnline]);
+
+  // Retry Button Handler
+  const handleRetrySync = () => {
+      executeSync(data);
+  };
 
   // 4. Generate Summary
   useEffect(() => {
@@ -192,7 +219,7 @@ const App: React.FC = () => {
     }
   }, [data.teams]); 
 
-  // Helper: Log Activity
+  // Helper: Log Activity - NOW USES ATOMIC PUSH
   const logActivity = (action: string, details: string) => {
     if (!currentUser) return;
     
@@ -205,12 +232,17 @@ const App: React.FC = () => {
         timestamp: Date.now()
     };
 
+    // 1. Optimistic Update (Local)
     setData(prev => {
         const currentLogs = prev.logs || [];
-        // Keep only last 200 logs to prevent bloat
         const updatedLogs = [newLog, ...currentLogs].slice(0, 200);
         return { ...prev, logs: updatedLogs };
     });
+
+    // 2. Atomic Push to Cloud (Separated from main sync)
+    if (isOnline) {
+        pushActivityLog(newLog);
+    }
   };
 
   // Actions
@@ -218,16 +250,21 @@ const App: React.FC = () => {
     const updatedUser = { ...user, lastLogin: Date.now() };
     setCurrentUser(updatedUser);
 
-    setData(prev => ({
-        ...prev,
-        users: prev.users.map(u => u.id === user.id ? { ...u, lastLogin: Date.now() } : u)
-    }));
+    // Update locally
+    const newData = {
+        ...data,
+        users: data.users.map(u => u.id === user.id ? { ...u, lastLogin: Date.now() } : u)
+    };
+    setData(newData);
 
     if (remember) {
         localStorage.setItem('maintenance_app_session', JSON.stringify(updatedUser));
     } else {
         localStorage.removeItem('maintenance_app_session');
     }
+
+    // Trigger sync to update lastLogin for others to see "Last Seen"
+    executeSync(newData);
   };
 
   const handleLogout = () => {
@@ -240,16 +277,18 @@ const App: React.FC = () => {
     const targetUser = data.users.find(u => u.id === userId);
     logActivity('إعادة تعيين كلمة مرور', `للمستخدم: ${targetUser?.name || userId}`);
     
-    setData(prev => {
-        const updatedUsers = prev.users.map(u => {
+    const newData = {
+        ...data,
+        users: data.users.map(u => {
             if (u.id === userId) {
                 const { password, ...rest } = u; 
                 return rest;
             }
             return u;
-        });
-        return {...prev, users: updatedUsers};
-    });
+        })
+    };
+    setData(newData);
+    executeSync(newData); // Explicit Sync
     alert('تم إعادة تعيين كلمة المرور بنجاح.');
   };
 
@@ -260,23 +299,23 @@ const App: React.FC = () => {
         `المركبة: ${team.vehicleId} - ${team.department}`
     );
 
-    setData(prev => {
-        const currentTeams = Array.isArray(prev.teams) ? prev.teams : [];
-        const exists = currentTeams.find(t => t.id === team.id);
-        let newTeams;
-        
-        if (exists) {
-          newTeams = currentTeams.map(t => t.id === team.id ? team : t);
-        } else {
-          newTeams = [...currentTeams, team];
-        }
-        return { ...prev, teams: newTeams };
-    });
+    const currentTeams = Array.isArray(data.teams) ? data.teams : [];
+    const exists = currentTeams.find(t => t.id === team.id);
+    let newTeams;
+    
+    if (exists) {
+        newTeams = currentTeams.map(t => t.id === team.id ? team : t);
+    } else {
+        newTeams = [...currentTeams, team];
+    }
+    
+    const newData = { ...data, teams: newTeams };
+    setData(newData);
+    executeSync(newData); // Explicit Sync
   };
 
   const handleImportTeams = (newTeams: Partial<Team>[]) => {
       logActivity('استيراد فرق', `تم استيراد ${newTeams.length} فريق من Excel`);
-      // When importing, sanitize will handle empty mobile arrays, but we map explicit data here if provided by SettingsModal
       const processedTeams: Team[] = newTeams.map(t => ({
           id: t.id || crypto.randomUUID(),
           vehicleId: t.vehicleId || 'غير محدد',
@@ -291,14 +330,16 @@ const App: React.FC = () => {
           technicians: Array.isArray(t.technicians) ? t.technicians.map(tc => ({...tc, id: tc.id || crypto.randomUUID()})) : [],
           tools: Array.isArray(t.tools) ? t.tools : [],
           mobiles: Array.isArray(t.mobiles) ? t.mobiles.map(m => ({...m, id: m.id || crypto.randomUUID()})) : [],
-          hasMobile: !!(t as any).hasMobile, // Legacy
+          hasMobile: !!(t as any).hasMobile,
           updatedAt: Date.now()
       })) as Team[];
 
-      setData(prev => ({
-          ...prev,
-          teams: [...(prev.teams || []), ...processedTeams]
-      }));
+      const newData = {
+          ...data,
+          teams: [...(data.teams || []), ...processedTeams]
+      };
+      setData(newData);
+      executeSync(newData); // Explicit Sync
   };
 
   const handleDeleteTeam = (team: Team) => {
@@ -309,10 +350,12 @@ const App: React.FC = () => {
         isDangerous: true,
         onConfirm: () => {
             logActivity('حذف فريق', `المركبة: ${team.vehicleId}`);
-            setData(prev => ({ 
-                ...prev, 
-                teams: (prev.teams || []).filter(t => t.id !== team.id) 
-            }));
+            const newData = { 
+                ...data, 
+                teams: (data.teams || []).filter(t => t.id !== team.id) 
+            };
+            setData(newData);
+            executeSync(newData); // Explicit Sync
             setConfirmState(prev => ({ ...prev, isOpen: false }));
             setIsTeamModalOpen(false); 
         }
@@ -325,20 +368,41 @@ const App: React.FC = () => {
     logActivity('تغيير حالة', `الفريق: ${team.vehicleId} إلى ${newStatus}`);
     
     const updatedTeam = { ...team, status: newStatus, updatedAt: Date.now() };
-    handleSaveTeam(updatedTeam);
+    // We reuse handleSaveTeam logic but locally here to ensure sync call
+    const currentTeams = Array.isArray(data.teams) ? data.teams : [];
+    const newTeams = currentTeams.map(t => t.id === team.id ? updatedTeam : t);
+    
+    const newData = { ...data, teams: newTeams };
+    setData(newData);
+    executeSync(newData); // Explicit Sync
   };
 
   const handleRenameDept = (oldName: string, newName: string) => {
     if (!newName.trim() || oldName === newName) return;
     
     logActivity('تعديل قسم', `تغيير اسم القسم من ${oldName} إلى ${newName}`);
-    setData(prev => {
-        const updatedDepts = (prev.departments || []).map(d => d === oldName ? newName : d);
-        const updatedTeams = (prev.teams || []).map(t => 
-            t.department === oldName ? { ...t, department: newName, updatedAt: Date.now() } : t
-        );
-        return { ...prev, departments: updatedDepts, teams: updatedTeams };
-    });
+    
+    const updatedDepts = (data.departments || []).map(d => d === oldName ? newName : d);
+    const updatedTeams = (data.teams || []).map(t => 
+        t.department === oldName ? { ...t, department: newName, updatedAt: Date.now() } : t
+    );
+    
+    const newData = { ...data, departments: updatedDepts, teams: updatedTeams };
+    setData(newData);
+    executeSync(newData); // Explicit Sync
+  };
+  
+  // Settings Modal Handlers wrapping Sync
+  const handleUpdateUsers = (users: User[]) => {
+      const newData = { ...data, users };
+      setData(newData);
+      executeSync(newData);
+  };
+
+  const handleUpdateDepts = (departments: string[]) => {
+      const newData = { ...data, departments };
+      setData(newData);
+      executeSync(newData);
   };
 
   // Chat Action
@@ -529,12 +593,18 @@ const App: React.FC = () => {
         users={data.users || []} 
         onLogin={handleLogin} 
         onRegisterAdmin={(u) => {
-            setData({...data, users: [u]});
+            const newData = {...data, users: [u]};
+            setData(newData);
             setCurrentUser(u);
+            executeSync(newData);
         }}
         onUpdatePassword={(uid, pass) => {
-            const newUsers = (data.users || []).map(u => u.id === uid ? {...u, password: pass} : u);
-            setData({...data, users: newUsers});
+            const newData = {
+                ...data, 
+                users: data.users.map(u => u.id === uid ? {...u, password: pass} : u)
+            };
+            setData(newData);
+            executeSync(newData);
         }}
       />
     );
@@ -572,7 +642,9 @@ const App: React.FC = () => {
           </div>
            <div className="flex items-center gap-2 text-xs mb-1">
             {isOnline ? <Wifi size={14} className="text-green-400"/> : <WifiOff size={14} className="text-gray-500"/>}
-            <span className="text-green-400">{isOnline ? 'متصل بالسحابة' : 'وضع غير متصل'}</span>
+            <span className={isOnline ? "text-green-400" : "text-gray-500"}>
+                {isOnline ? 'متصل بالسحابة' : 'وضع غير متصل'}
+            </span>
           </div>
           <div className="flex items-center gap-2 text-xs bg-slate-700/50 p-2 rounded mt-2">
             <Signal size={14} className="text-blue-400 animate-pulse"/>
@@ -601,7 +673,7 @@ const App: React.FC = () => {
                         <div key={u.id} className="text-xs flex justify-between items-center px-2 py-1 hover:bg-slate-700 rounded">
                             <span className="text-gray-300 truncate w-20">{u.name}</span>
                             <span className="text-gray-500 text-[10px]">
-                                {u.lastLogin ? new Date(u.lastLogin).toLocaleDateString('ar-EG', {month:'numeric', day:'numeric'}) : '-'}
+                                {u.lastLogin ? new Date(u.lastLogin).toLocaleDateString('ar-EG', {month:'numeric', day:'numeric', hour:'numeric', minute:'numeric'}) : '-'}
                             </span>
                         </div>
                     ))}
@@ -620,12 +692,36 @@ const App: React.FC = () => {
       </aside>
 
       <main className="flex-1 p-4 md:p-8 overflow-y-auto min-h-screen relative">
-        {/* Sync Status */}
+        {/* Sync Status Banner */}
          {syncStatus !== 'idle' && (
-            <div className={`fixed top-4 left-1/2 transform -translate-x-1/2 z-50 px-6 py-2 rounded-full shadow-lg flex items-center gap-2 transition-all duration-300 ${syncStatus === 'saving' ? 'bg-orange-100 text-orange-700 border border-orange-200' : ''} ${syncStatus === 'saved' ? 'bg-green-100 text-green-700 border border-green-200' : ''} ${syncStatus === 'error' ? 'bg-red-100 text-red-700 border border-red-200' : ''}`}>
-                {syncStatus === 'saving' && <><RefreshCw className="animate-spin w-4 h-4"/> <span className="text-sm font-bold">جاري الحفظ في السحابة...</span></>}
-                {syncStatus === 'saved' && <><CheckCircle2 className="w-4 h-4"/> <span className="text-sm font-bold">تم الحفظ بأمان</span></>}
-                {syncStatus === 'error' && <><AlertCircle className="w-4 h-4"/> <span className="text-sm font-bold">فشل الحفظ! تحقق من الاتصال</span></>}
+            <div className={`fixed top-4 left-1/2 transform -translate-x-1/2 z-50 px-6 py-3 rounded-full shadow-lg flex items-center gap-3 transition-all duration-300 border
+                ${syncStatus === 'saving' ? 'bg-orange-50 text-orange-700 border-orange-200' : ''} 
+                ${syncStatus === 'saved' ? 'bg-green-50 text-green-700 border-green-200' : ''} 
+                ${syncStatus === 'error' ? 'bg-red-50 text-red-700 border-red-200' : ''}
+                ${syncStatus === 'offline' ? 'bg-gray-100 text-gray-700 border-gray-300' : ''}
+            `}>
+                {syncStatus === 'saving' && <><RefreshCw className="animate-spin w-5 h-5"/> <span className="text-sm font-bold">جاري المزامنة مع السحابة...</span></>}
+                
+                {syncStatus === 'saved' && <><CheckCircle2 className="w-5 h-5"/> <span className="text-sm font-bold">تم الحفظ بنجاح</span></>}
+                
+                {syncStatus === 'offline' && <><WifiOff className="w-5 h-5"/> <span className="text-sm font-bold">وضع غير متصل - تم الحفظ على الجهاز</span></>}
+                
+                {syncStatus === 'error' && (
+                    <div className="flex items-center gap-3">
+                        <AlertCircle className="w-5 h-5"/> 
+                        <div className="flex flex-col">
+                             <span className="text-sm font-bold">فشل الحفظ في السحابة</span>
+                             {lastError && <span className="text-[10px] opacity-80">{lastError}</span>}
+                        </div>
+                        <button 
+                            onClick={handleRetrySync}
+                            className="bg-red-100 hover:bg-red-200 text-red-800 px-3 py-1 rounded-full text-xs font-bold transition-colors border border-red-200"
+                        >
+                            إعادة المحاولة
+                        </button>
+                        <button onClick={() => setSyncStatus('idle')} className="text-red-400 hover:text-red-600"><X size={16}/></button>
+                    </div>
+                )}
             </div>
         )}
 
@@ -778,8 +874,8 @@ const App: React.FC = () => {
             </div>
         </div>
 
-        {/* Teams List */}
-        <div className="space-y-3 pb-20 md:pb-0">
+        {/* Teams List (Refactored to Grid) */}
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 pb-20 md:pb-0">
             {filteredTeams.map(team => {
                 const isExpanded = expandedTeamId === team.id;
                 const drivers = team.drivers || [];
@@ -788,107 +884,119 @@ const App: React.FC = () => {
                 const mobiles = team.mobiles || [];
                 
                 return (
-                    <div key={team.id} className={`bg-white border rounded-lg overflow-hidden transition-all duration-300 hover:bg-blue-50 hover:shadow-md ${isExpanded ? 'shadow-lg ring-1 ring-blue-200' : 'shadow-sm'}`}>
+                    <div key={team.id} className={`bg-white border rounded-xl overflow-hidden transition-all duration-300 hover:shadow-lg flex flex-col ${isExpanded ? 'shadow-xl ring-1 ring-blue-200' : 'shadow-sm'}`}>
                         {/* Header */}
-                        <div className="p-3 flex flex-col md:flex-row justify-between items-center cursor-pointer" onClick={() => setExpandedTeamId(isExpanded ? null : team.id)}>
-                            <div className="flex items-center gap-4 w-full md:w-auto">
-                                <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${team.status === TeamStatus.ACTIVE ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600'}`}>
-                                    <Truck size={20} />
+                        <div className="p-4 border-b border-gray-100 flex justify-between items-start bg-gray-50/50">
+                            <div className="flex gap-3">
+                                <div className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 shadow-sm ${team.status === TeamStatus.ACTIVE ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600'}`}>
+                                    <Truck size={24} />
                                 </div>
-                                <div className="flex-1">
-                                    <div className="flex items-center gap-2 flex-wrap">
-                                        <h3 className="font-bold text-gray-800">{team.vehicleId}</h3>
-                                        
-                                        {/* Status Badge Added Here */}
-                                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border flex items-center gap-1 ${
-                                            team.status === TeamStatus.ACTIVE 
-                                            ? 'bg-green-50 text-green-700 border-green-200' 
-                                            : 'bg-red-50 text-red-700 border-red-200'
-                                        }`}>
-                                            <span className={`w-1.5 h-1.5 rounded-full ${team.status === TeamStatus.ACTIVE ? 'bg-green-500' : 'bg-red-500'}`}></span>
-                                            {team.status}
-                                        </span>
-
-                                        {team.vehicleCode && <span className="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded font-mono dir-ltr">{team.vehicleCode}</span>}
-                                        <span className="text-xs bg-gray-100 px-2 py-0.5 rounded text-gray-600">{team.department}</span>
-                                        {team.isRented && <span className="text-xs bg-orange-100 text-orange-600 px-2 py-0.5 rounded">إيجار</span>}
-                                        {mobiles.length > 0 && <span className="text-xs bg-indigo-100 text-indigo-600 px-2 py-0.5 rounded flex items-center gap-1"><Smartphone size={12}/> {mobiles.length} جوال</span>}
-                                    </div>
-                                    <p className="text-xs text-gray-400 mt-0.5 hidden md:block">{team.vehicleModel}</p>
+                                <div>
+                                    <h3 className="font-bold text-gray-800 text-lg leading-tight">{team.vehicleId}</h3>
+                                     <p className="text-xs text-gray-500 mt-1">{team.vehicleModel}</p>
                                 </div>
                             </div>
-                            
-                            <div className="flex items-center justify-between w-full md:w-auto mt-2 md:mt-0 gap-6">
-                                <div className="text-center md:text-right hidden sm:block">
-                                    <span className="text-xs text-gray-400 block">الطاقم</span>
-                                    <span className="text-sm font-semibold">{drivers.length + technicians.length} فرد</span>
-                                </div>
-                                
-                                {canChangeStatus && (
-                                    <button onClick={(e) => handleToggleStatus(e, team)} title={team.status === TeamStatus.ACTIVE ? 'إيقاف الفريق' : 'تفعيل الفريق'} className={`p-2 rounded-full transition-colors ${team.status === TeamStatus.ACTIVE ? 'bg-green-100 text-green-600 hover:bg-green-200' : 'bg-gray-200 text-gray-500 hover:bg-gray-300'}`}>
-                                        <Power size={18} />
-                                    </button>
-                                )}
-                                
-                                <button className="text-gray-400 hover:text-blue-600 transition-colors">
-                                    {isExpanded ? <ChevronUp /> : <ChevronDown />}
-                                </button>
+                             <div className="flex flex-col items-end gap-1">
+                                <span className={`text-[10px] font-bold px-2 py-1 rounded-full border flex items-center gap-1 ${
+                                    team.status === TeamStatus.ACTIVE 
+                                    ? 'bg-green-50 text-green-700 border-green-200' 
+                                    : 'bg-red-50 text-red-700 border-red-200'
+                                }`}>
+                                    <span className={`w-1.5 h-1.5 rounded-full ${team.status === TeamStatus.ACTIVE ? 'bg-green-500' : 'bg-red-500'}`}></span>
+                                    {team.status}
+                                </span>
+                                {team.vehicleCode && <span className="text-[10px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded font-mono dir-ltr">{team.vehicleCode}</span>}
                             </div>
                         </div>
 
-                        {/* Expanded Body */}
-                        {isExpanded && (
-                            <div className="border-t bg-gray-50 p-4 animate-in slide-in-from-top-2 duration-200">
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                    <div className="space-y-3">
-                                        {/* Vehicle Info */}
-                                        <div className="bg-white p-3 rounded border">
-                                            <h4 className="text-xs font-bold text-gray-500 mb-2 uppercase tracking-wide flex items-center gap-2">
-                                                <Info size={16} className="text-blue-500" />
-                                                بيانات المركبة
-                                            </h4>
-                                            <div className="grid grid-cols-2 gap-2 text-sm mt-2">
-                                                <div className="text-gray-500">الموديل: <span className="text-gray-800">{team.vehicleModel}</span></div>
-                                                <div className="text-gray-500">الوردية: <span className="text-gray-800">{team.shift}</span></div>
-                                                <div className="text-gray-500">الحالة: <span className={`${team.status === TeamStatus.ACTIVE ? 'text-green-600' : 'text-red-600'} font-medium`}>{team.status}</span></div>
-                                                {team.vehicleCode && <div className="text-gray-500">الكود: <span className="text-gray-800 font-mono">{team.vehicleCode}</span></div>}
-                                                {team.isRented && <div className="text-gray-500 col-span-2">شركة التأجير: <span className="text-orange-600">{team.rentalCompany}</span></div>}
-                                            </div>
-                                        </div>
+                        {/* Card Summary (Visible) */}
+                        <div className="p-4 flex-1">
+                            <div className="flex flex-wrap gap-2 mb-4">
+                                <span className="text-xs bg-blue-50 text-blue-700 px-2 py-1 rounded border border-blue-100">{team.department}</span>
+                                <span className="text-xs bg-gray-100 text-gray-600 px-2 py-1 rounded border border-gray-200">{team.shift}</span>
+                                {team.isRented && <span className="text-xs bg-orange-50 text-orange-700 px-2 py-1 rounded border border-orange-100">إيجار</span>}
+                            </div>
+                            
+                            <div className="grid grid-cols-2 gap-4 text-sm">
+                                <div className="flex items-center gap-2 text-gray-600">
+                                     <Users size={16} className="text-blue-500"/>
+                                     <span>الطاقم: <span className="font-bold text-gray-800">{drivers.length + technicians.length}</span></span>
+                                </div>
+                                <div className="flex items-center gap-2 text-gray-600">
+                                     <Smartphone size={16} className="text-indigo-500"/>
+                                     <span>الجوالات: <span className="font-bold text-gray-800">{mobiles.length}</span></span>
+                                </div>
+                            </div>
+                        </div>
 
-                                        {/* Mobile Info (Updated) */}
-                                        {mobiles.length > 0 && (
-                                            <div className="bg-white p-3 rounded border border-indigo-100">
-                                                <h4 className="text-xs font-bold text-gray-500 mb-2 uppercase tracking-wide flex items-center gap-2">
-                                                    <Smartphone size={16} className="text-indigo-500" />
-                                                    العهد (الجوالات)
-                                                </h4>
-                                                <div className="space-y-2">
-                                                    {mobiles.map((m, i) => (
-                                                        <div key={i} className="bg-gray-50 p-2 rounded text-sm border-l-2 border-indigo-400">
-                                                            <div className="flex justify-between font-bold text-gray-700">
-                                                                <span>{m.type || 'غير محدد'}</span>
-                                                                <span className="text-xs font-mono text-gray-500">{m.serial}</span>
-                                                            </div>
-                                                            {m.simSerial && <div className="text-xs text-gray-500">SIM: <span className="font-mono">{m.simSerial}</span></div>}
-                                                            {m.receivedBy && (
-                                                                <div className="mt-1 pt-1 border-t border-gray-200 flex items-center gap-1 text-xs text-green-700">
-                                                                    <CheckCircle2 size={10} /> مستلم: {m.receivedBy}
-                                                                </div>
-                                                            )}
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            </div>
-                                        )}
+                        {/* Actions Bar */}
+                        <div className="p-3 border-t bg-gray-50 flex justify-between items-center gap-2">
+                             <button 
+                                onClick={() => setExpandedTeamId(isExpanded ? null : team.id)}
+                                className={`flex-1 flex items-center justify-center gap-2 text-sm font-medium py-2 rounded-lg transition-colors ${isExpanded ? 'bg-blue-100 text-blue-700' : 'bg-white border text-gray-600 hover:bg-gray-50'}`}
+                            >
+                                {isExpanded ? <>إخفاء التفاصيل <ChevronUp size={16}/></> : <>عرض التفاصيل <ChevronDown size={16}/></>}
+                            </button>
+                            
+                            {canChangeStatus && (
+                                <button 
+                                    onClick={(e) => handleToggleStatus(e, team)} 
+                                    className={`p-2 rounded-lg border transition-colors ${team.status === TeamStatus.ACTIVE ? 'bg-white text-green-600 border-green-200 hover:bg-green-50' : 'bg-white text-gray-400 border-gray-200 hover:bg-gray-50 hover:text-gray-600'}`}
+                                    title={team.status === TeamStatus.ACTIVE ? 'إيقاف الفريق' : 'تفعيل الفريق'}
+                                >
+                                    <Power size={18} />
+                                </button>
+                            )}
+                        </div>
+
+                        {/* Expanded Details */}
+                        {isExpanded && (
+                            <div className="border-t border-gray-100 bg-white p-4 animate-in slide-in-from-top-2 duration-200 flex flex-col gap-4">
+                                <div className="space-y-3">
+                                    {/* Vehicle Info */}
+                                    <div className="bg-gray-50 p-3 rounded border border-gray-200">
+                                        <h4 className="text-xs font-bold text-gray-500 mb-2 uppercase tracking-wide flex items-center gap-2">
+                                            <Info size={14} className="text-blue-500" />
+                                            بيانات تفصيلية
+                                        </h4>
+                                        <div className="grid grid-cols-2 gap-2 text-sm">
+                                            <div className="text-gray-500">الموديل: <span className="text-gray-800">{team.vehicleModel}</span></div>
+                                            {team.isRented && <div className="text-gray-500 col-span-2">شركة التأجير: <span className="text-orange-600">{team.rentalCompany}</span></div>}
+                                        </div>
                                     </div>
 
-                                    <div className="space-y-3">
+                                    {/* Mobile Info */}
+                                    {mobiles.length > 0 && (
+                                        <div className="bg-indigo-50 p-3 rounded border border-indigo-100">
+                                            <h4 className="text-xs font-bold text-indigo-800 mb-2 uppercase tracking-wide flex items-center gap-2">
+                                                <Smartphone size={14} className="text-indigo-600" />
+                                                العهد (الجوالات)
+                                            </h4>
+                                            <div className="space-y-2">
+                                                {mobiles.map((m, i) => (
+                                                    <div key={i} className="bg-white p-2 rounded text-sm border border-indigo-100 shadow-sm">
+                                                        <div className="flex justify-between font-bold text-gray-700">
+                                                            <span>{m.type || 'غير محدد'}</span>
+                                                            <span className="text-xs font-mono text-gray-500">{m.serial}</span>
+                                                        </div>
+                                                        {m.simSerial && <div className="text-xs text-gray-500">SIM: <span className="font-mono">{m.simSerial}</span></div>}
+                                                        {m.receivedBy && (
+                                                            <div className="mt-1 pt-1 border-t border-gray-100 flex items-center gap-1 text-xs text-green-700">
+                                                                <CheckCircle2 size={10} /> مستلم: {m.receivedBy}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* Staff */}
+                                    <div className="space-y-2">
                                         <div className="bg-white p-3 rounded border border-blue-200">
                                             <div className="flex items-center gap-2 mb-2 border-b border-blue-100 pb-2">
-                                                <Users size={16} className="text-blue-600" />
-                                                <span className="bg-blue-100 text-blue-700 text-xs font-bold px-2 py-0.5 rounded">السائقين</span>
-                                                <span className="text-xs text-gray-400 mr-auto">{drivers.length}</span>
+                                                <Users size={14} className="text-blue-600" />
+                                                <span className="bg-blue-100 text-blue-700 text-xs font-bold px-2 py-0.5 rounded">السائقين ({drivers.length})</span>
                                             </div>
                                             <div className="space-y-1">
                                                 {drivers.length > 0 ? drivers.map((d, i) => (
@@ -902,9 +1010,8 @@ const App: React.FC = () => {
 
                                         <div className="bg-white p-3 rounded border border-green-200">
                                             <div className="flex items-center gap-2 mb-2 border-b border-green-100 pb-2">
-                                                 <Wrench size={16} className="text-green-600" />
-                                                 <span className="bg-green-100 text-green-700 text-xs font-bold px-2 py-0.5 rounded">الفنيين</span>
-                                                 <span className="text-xs text-gray-400 mr-auto">{technicians.length}</span>
+                                                 <Wrench size={14} className="text-green-600" />
+                                                 <span className="bg-green-100 text-green-700 text-xs font-bold px-2 py-0.5 rounded">الفنيين ({technicians.length})</span>
                                             </div>
                                             <div className="space-y-1">
                                                 {technicians.length > 0 ? technicians.map((t, i) => (
@@ -915,31 +1022,31 @@ const App: React.FC = () => {
                                                 )) : <div className="text-xs text-gray-400 italic p-1">لا يوجد فنيين</div>}
                                             </div>
                                         </div>
-
-                                        <div className="bg-white p-3 rounded border border-gray-300">
-                                             <div className="flex items-center gap-2 mb-2 border-b border-gray-200 pb-2">
-                                                 <Hammer size={16} className="text-gray-600" />
-                                                 <span className="bg-gray-100 text-gray-700 text-xs font-bold px-2 py-0.5 rounded">العدد والأدوات</span>
-                                                 <span className="text-xs text-gray-400 mr-auto">{tools.length}</span>
-                                            </div>
-                                            <div className="flex flex-wrap gap-1">
-                                                {tools.length > 0 ? tools.map((t, i) => (
-                                                    <span key={i} className="text-xs bg-gray-100 border border-gray-300 px-2 py-1 rounded text-gray-700">
-                                                        {t}
-                                                    </span>
-                                                )) : <div className="text-xs text-gray-400 italic p-1">لا يوجد أدوات مسجلة</div>}
-                                            </div>
+                                    </div>
+                                    
+                                    {/* Tools */}
+                                    <div className="bg-white p-3 rounded border border-gray-300">
+                                         <div className="flex items-center gap-2 mb-2 border-b border-gray-200 pb-2">
+                                             <Hammer size={14} className="text-gray-600" />
+                                             <span className="bg-gray-100 text-gray-700 text-xs font-bold px-2 py-0.5 rounded">العدد والأدوات ({tools.length})</span>
+                                        </div>
+                                        <div className="flex flex-wrap gap-1">
+                                            {tools.length > 0 ? tools.map((t, i) => (
+                                                <span key={i} className="text-xs bg-gray-100 border border-gray-300 px-2 py-1 rounded text-gray-700">
+                                                    {t}
+                                                </span>
+                                            )) : <div className="text-xs text-gray-400 italic p-1">لا يوجد أدوات مسجلة</div>}
                                         </div>
                                     </div>
                                 </div>
-                                
+
                                 {canEdit && (
-                                    <div className="flex justify-end gap-3 mt-4 pt-3 border-t border-gray-200">
-                                        <button onClick={(e) => { e.stopPropagation(); setEditingTeam(team); setIsTeamModalOpen(true); }} className="flex items-center gap-2 text-sm bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 shadow">
-                                            <Edit size={16} /> تعديل البيانات
+                                    <div className="flex justify-end gap-2 mt-2 pt-3 border-t border-gray-100">
+                                        <button onClick={(e) => { e.stopPropagation(); setEditingTeam(team); setIsTeamModalOpen(true); }} className="flex-1 flex items-center justify-center gap-2 text-sm bg-blue-50 text-blue-700 px-3 py-2 rounded hover:bg-blue-100 border border-blue-200 transition-colors">
+                                            <Edit size={16} /> تعديل
                                         </button>
-                                        <button onClick={(e) => { e.stopPropagation(); handleDeleteTeam(team); }} className="flex items-center gap-2 text-sm bg-red-100 text-red-600 px-4 py-2 rounded hover:bg-red-200">
-                                            <Trash2 size={16} /> حذف الفريق
+                                        <button onClick={(e) => { e.stopPropagation(); handleDeleteTeam(team); }} className="flex-1 flex items-center justify-center gap-2 text-sm bg-red-50 text-red-700 px-3 py-2 rounded hover:bg-red-100 border border-red-200 transition-colors">
+                                            <Trash2 size={16} /> حذف
                                         </button>
                                     </div>
                                 )}
@@ -948,7 +1055,7 @@ const App: React.FC = () => {
                     </div>
                 );
             })}
-             {filteredTeams.length === 0 && <div className="text-center py-12 text-gray-500 bg-white rounded-lg border border-dashed"><Truck size={48} className="mx-auto mb-2 text-gray-300" /><p>لا توجد فرق تطابق بحثك</p></div>}
+             {filteredTeams.length === 0 && <div className="col-span-full text-center py-16 text-gray-500 bg-white rounded-xl border border-dashed"><Truck size={48} className="mx-auto mb-4 text-gray-300 opacity-50" /><p className="text-lg">لا توجد فرق تطابق بحثك</p></div>}
         </div>
       </main>
 
@@ -966,7 +1073,7 @@ const App: React.FC = () => {
       )}
 
       <TeamModal isOpen={isTeamModalOpen} onClose={() => setIsTeamModalOpen(false)} onSave={handleSaveTeam} onDelete={handleDeleteTeam} departments={data.departments || []} initialData={editingTeam} />
-      <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} users={data.users || []} departments={data.departments || []} currentUser={currentUser} onAddUser={(u) => setData(prev => ({...prev, users: [...(prev.users || []), u]}))} onDeleteUser={(id) => setData(prev => ({...prev, users: (prev.users || []).filter(u => u.id !== id)}))} onUpdateDepts={(depts) => setData(prev => ({...prev, departments: depts}))} onRenameDept={handleRenameDept} onImportData={(newData) => setData(newData)} currentData={data} onSaveFirebaseConfig={(config) => { localStorage.setItem('firebase_config', JSON.stringify(config)); window.location.reload(); }} onResetPassword={handleResetPassword} onImportTeams={handleImportTeams} />
+      <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} users={data.users || []} departments={data.departments || []} currentUser={currentUser} onAddUser={handleUpdateUsers} onDeleteUser={(id) => handleUpdateUsers(data.users.filter(u=>u.id!==id))} onUpdateDepts={handleUpdateDepts} onRenameDept={handleRenameDept} onImportData={(newData) => { setData(newData); executeSync(newData); }} currentData={data} onSaveFirebaseConfig={(config) => { localStorage.setItem('firebase_config', JSON.stringify(config)); window.location.reload(); }} onResetPassword={handleResetPassword} onImportTeams={handleImportTeams} />
       <ConfirmationModal isOpen={confirmState.isOpen} title={confirmState.title} message={confirmState.message} isDangerous={confirmState.isDangerous} onConfirm={confirmState.onConfirm} onCancel={() => setConfirmState(prev => ({...prev, isOpen: false}))} />
       <ActivityLogModal isOpen={isLogsOpen} onClose={() => setIsLogsOpen(false)} logs={data.logs || []} />
     </div>
