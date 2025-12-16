@@ -23,10 +23,19 @@ export interface Staff {
   iqama: string;
 }
 
+export interface MobileAsset {
+  id: string;
+  type: string;
+  serial: string; // SN
+  simSerial: string;
+  receivedBy: string; // Name of staff
+  receiverIqama: string; // ID of staff
+}
+
 export interface Team {
   id: string;
   vehicleId: string;
-  vehicleCode?: string; // New Field: Car Code
+  vehicleCode?: string;
   vehicleModel: string;
   isRented: boolean;
   rentalCompany?: string;
@@ -35,12 +44,9 @@ export interface Team {
   status: TeamStatus;
   drivers: Staff[];
   technicians: Staff[];
-  // New Fields
   tools: string[];
-  hasMobile: boolean;
-  mobileType?: string; // New field
-  mobileSerial?: string;
-  simSerial?: string;
+  // Refactored Mobile Fields
+  mobiles: MobileAsset[]; 
   updatedAt: number;
 }
 
@@ -51,12 +57,24 @@ export interface User {
   password?: string;
   role: Role;
   avatar?: string;
+  lastLogin?: number; // Timestamp
+  isOnline?: boolean; // Client-side flag (not persisted in AppData usually, handled by presence)
+}
+
+export interface ActivityLog {
+  id: string;
+  userId: string;
+  userName: string;
+  action: string; // "حذف فريق", "تعديل", "دخول"
+  details: string; // "فريق رقم 123"
+  timestamp: number;
 }
 
 export interface AppData {
   teams: Team[];
   users: User[];
   departments: string[];
+  logs?: ActivityLog[]; // Audit Trail
 }
 
 export interface FirebaseConfig {

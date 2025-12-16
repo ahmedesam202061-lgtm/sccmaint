@@ -166,7 +166,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           'اسم الفني 2', 'هوية الفني 2',
           'اسم الفني 3', 'هوية الفني 3',
           'اسم الفني 4', 'هوية الفني 4',
-          'يوجد جوال (نعم/لا)', 'نوع الجوال', 'سيريال الجوال', 'سيريال الشريحة',
+          'جوال 1 - نوع', 'جوال 1 - SN', 'جوال 1 - SIM', 'جوال 1 - المستلم', 'جوال 1 - هوية المستلم',
+          'جوال 2 - نوع', 'جوال 2 - SN', 'جوال 2 - SIM', 'جوال 2 - المستلم', 'جوال 2 - هوية المستلم',
           'العدد والأدوات (مفصول بفاصلة)'
       ];
 
@@ -179,36 +180,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             'لا', '', 
             'محمد علي', '1000000001', '', '', 
             'سعيد أحمد', '2000000001', 'خالد عمر', '2000000002', '', '', '', '',
-            'نعم', 'Samsung A12', 'SN123456', '8996600000',
+            'Samsung A12', 'SN12345', '89966...', 'سعيد أحمد', '2000000001',
+            '', '', '', '', '',
             'دريل، شنطة عدة، سلم'
           ]
       ];
       
       const ws = XLSX.utils.aoa_to_sheet([headers, ...data]);
       
-      // Set column widths for better readability in Excel
-      ws['!cols'] = [
-        { wch: 15 }, // Vehicle ID
-        { wch: 10 }, // Vehicle Code
-        { wch: 20 }, // Model
-        { wch: 15 }, // Dept
-        { wch: 15 }, // Shift
-        { wch: 15 }, // Status
-        { wch: 15 }, // Rented
-        { wch: 20 }, // Rental Co
-        { wch: 20 }, { wch: 12 }, // Driver 1
-        { wch: 20 }, { wch: 12 }, // Driver 2
-        { wch: 20 }, { wch: 12 }, // Tech 1
-        { wch: 20 }, { wch: 12 }, // Tech 2
-        { wch: 20 }, { wch: 12 }, // Tech 3
-        { wch: 20 }, { wch: 12 }, // Tech 4
-        { wch: 15 }, // Mobile
-        { wch: 15 }, // Mobile Type
-        { wch: 15 }, // SN
-        { wch: 15 }, // SIM
-        { wch: 30 }  // Tools
-      ];
-
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, "الفرق");
       XLSX.writeFile(wb, "نموذج_استيراد_الفرق.xlsx");
@@ -233,24 +212,46 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   if (row['اسم السائق 2']) drivers.push({ name: row['اسم السائق 2'], iqama: String(row['هوية السائق 2'] || '') });
 
                   const technicians = [];
-                  // Updated to support 4 technicians
                   if (row['اسم الفني 1']) technicians.push({ name: row['اسم الفني 1'], iqama: String(row['هوية الفني 1'] || '') });
                   if (row['اسم الفني 2']) technicians.push({ name: row['اسم الفني 2'], iqama: String(row['هوية الفني 2'] || '') });
                   if (row['اسم الفني 3']) technicians.push({ name: row['اسم الفني 3'], iqama: String(row['هوية الفني 3'] || '') });
                   if (row['اسم الفني 4']) technicians.push({ name: row['اسم الفني 4'], iqama: String(row['هوية الفني 4'] || '') });
 
-                  // Helper for boolean fields (supports 'نعم', 'Yes', true)
                   const parseBool = (val: any) => {
                     if (typeof val === 'boolean') return val;
                     const s = String(val || '').trim().toLowerCase();
                     return s.includes('نعم') || s.includes('yes') || s === 'true';
                   };
 
-                  // Helper for Tools (Split by comma)
                   const parseTools = (val: any): string[] => {
                       if (!val) return [];
                       return String(val).split(/[,،]/).map(t => t.trim()).filter(t => t !== '');
                   };
+
+                  // Parse Mobiles (Up to 2 dynamic columns for example)
+                  const mobiles = [];
+                  // Mobile 1
+                  if (row['جوال 1 - نوع'] || row['جوال 1 - SN']) {
+                      mobiles.push({
+                          id: crypto.randomUUID(),
+                          type: row['جوال 1 - نوع'] || '',
+                          serial: String(row['جوال 1 - SN'] || ''),
+                          simSerial: String(row['جوال 1 - SIM'] || ''),
+                          receivedBy: row['جوال 1 - المستلم'] || '',
+                          receiverIqama: String(row['جوال 1 - هوية المستلم'] || '')
+                      });
+                  }
+                  // Mobile 2
+                  if (row['جوال 2 - نوع'] || row['جوال 2 - SN']) {
+                    mobiles.push({
+                        id: crypto.randomUUID(),
+                        type: row['جوال 2 - نوع'] || '',
+                        serial: String(row['جوال 2 - SN'] || ''),
+                        simSerial: String(row['جوال 2 - SIM'] || ''),
+                        receivedBy: row['جوال 2 - المستلم'] || '',
+                        receiverIqama: String(row['جوال 2 - هوية المستلم'] || '')
+                    });
+                }
 
                   return {
                       vehicleId: String(row['رقم المركبة'] || 'غير محدد'),
@@ -261,10 +262,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       status: String(row['الحالة (نشط/متوقف)'] || '').includes('متوقف') ? 'متوقف' : 'نشط',
                       isRented: parseBool(row['مستأجرة (نعم/لا)']),
                       rentalCompany: row['شركة التأجير'] || '',
-                      hasMobile: parseBool(row['يوجد جوال (نعم/لا)']),
-                      mobileType: row['نوع الجوال'] || '',
-                      mobileSerial: String(row['سيريال الجوال'] || ''),
-                      simSerial: String(row['سيريال الشريحة'] || ''),
+                      mobiles: mobiles,
                       drivers,
                       technicians,
                       tools: parseTools(row['العدد والأدوات (مفصول بفاصلة)'])
@@ -272,7 +270,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               });
 
               if (window.confirm(`تم العثور على ${teams.length} فريق في ملف Excel. هل تريد إضافتهم؟`)) {
-                  onImportTeams(teams);
+                  if (onImportTeams) onImportTeams(teams);
                   alert('تمت العملية بنجاح!');
               }
               
@@ -282,7 +280,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           }
       };
       reader.readAsBinaryString(file);
-      // Reset input
       e.target.value = '';
   };
 
