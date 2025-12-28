@@ -3,13 +3,13 @@ import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig(({ mode }) => {
-  // Fix: Property 'cwd' does not exist on type 'Process'. Casting process to any to resolve the Node.js environment method.
+  // تحميل متغيرات البيئة بشكل آمن
   const env = loadEnv(mode, (process as any).cwd(), '');
   
   return {
     plugins: [react()],
     define: {
-      // حقن متغير البيئة API_KEY ليكون متاحاً لـ Gemini API
+      // حقن متغير البيئة الخاص بـ Gemini API
       'process.env.API_KEY': JSON.stringify(env.API_KEY || '')
     },
     server: {
@@ -18,9 +18,11 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: 'dist',
       sourcemap: false,
-      chunkSizeWarningLimit: 2000,
+      // رفع الحد لتجنب التحذير الذي يظهر في Vercel
+      chunkSizeWarningLimit: 3000,
       rollupOptions: {
         output: {
+          // تقسيم المكتبات الكبيرة لتقليل حجم الملف الواحد
           manualChunks: {
             'vendor-react': ['react', 'react-dom'],
             'vendor-firebase': ['firebase/app', 'firebase/database'],
