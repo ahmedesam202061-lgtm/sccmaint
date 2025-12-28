@@ -14,7 +14,7 @@ import {
   Wrench, AlertCircle, Smartphone, Menu, History, 
   Briefcase, FileSpreadsheet, Sparkles, Send, Bot, BrainCircuit, 
   Calculator, CheckCircle2, HardHat, TrendingUp, RefreshCcw, 
-  Hammer, Info, CloudSync, Gauge, ArrowLeftRight, Download, Edit2, Save, Coins, Filter, Layers, Radio, Cpu
+  Hammer, Info, Cloud, Gauge, ArrowLeftRight, Download, Edit2, Save, Coins, Filter, Layers, Radio, Cpu
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 
@@ -149,7 +149,7 @@ const App: React.FC = () => {
       const matchesTechs = (t.technicians || []).some(tech => 
         tech.name.toLowerCase().includes(search) || tech.iqama.toLowerCase().includes(search)
       );
-      if (matchesTechs) return true;
+      if (matchesDrivers) return true;
 
       const matchesMobiles = (t.mobiles || []).some(m => 
         m.type.toLowerCase().includes(search) || 
@@ -382,7 +382,7 @@ const App: React.FC = () => {
       
       {/* Toast Sync Status */}
       <div className="fixed bottom-10 right-10 z-[200] space-y-3 pointer-events-none">
-          {syncStatus === 'syncing' && <div className="bg-slate-900 text-white px-6 py-4 rounded-2xl shadow-2xl flex items-center gap-4 animate-in slide-in-from-right-10 duration-300"><CloudSync size={24} className="text-blue-400 animate-spin" /><span className="font-black text-sm">جاري مزامنة البيانات...</span></div>}
+          {syncStatus === 'syncing' && <div className="bg-slate-900 text-white px-6 py-4 rounded-2xl shadow-2xl flex items-center gap-4 animate-in slide-in-from-right-10 duration-300"><RefreshCcw size={24} className="text-blue-400 animate-spin" /><span className="font-black text-sm">جاري مزامنة البيانات...</span></div>}
           {syncStatus === 'saved' && <div className="bg-emerald-600 text-white px-6 py-4 rounded-2xl shadow-2xl flex items-center gap-4 animate-in slide-in-from-right-10 duration-300"><CheckCircle2 size={24} /><span className="font-black text-sm">تم الحفظ والمزامنة بنجاح</span></div>}
       </div>
 
