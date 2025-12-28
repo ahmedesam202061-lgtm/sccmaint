@@ -700,7 +700,14 @@ const App: React.FC = () => {
         </div>
         
         {/* Modals Logic */}
-        <ConfirmationModal isOpen={confirmDelete.isOpen} title="تأكيد حذف الفريق" message={`أنت على وشك حذف بيانات المركبة "${confirmDelete.team?.vehicleId}" بالكامل. هذا الإجراء سيقوم بمسح كافة بيانات السائقين والفنيين والعهد المسجلة لهذا الفريق. هل أنت متأكد؟`} isDangerous={true} onConfirm={() => confirmDelete.team && handleDeleteTeam(confirmDelete.team)} onCancel={() => setConfirmDelete({ isOpen: false, team: null })} />
+        <ConfirmationModal 
+            isOpen={confirmDelete.isOpen} 
+            title="تأكيد حذف الفريق" 
+            message={`هل أنت متأكد تماماً من حذف بيانات المركبة "${confirmDelete.team?.vehicleId}"؟ سيتم مسح كافة العهد والبيانات المرتبطة بها نهائياً.`} 
+            isDangerous={true} 
+            onConfirm={() => confirmDelete.team && handleDeleteTeam(confirmDelete.team)} 
+            onCancel={() => setConfirmDelete({ isOpen: false, team: null })} 
+        />
         
         {/* Work Log Management Modal */}
         {workLogModal.isOpen && (
@@ -875,7 +882,7 @@ const App: React.FC = () => {
       </main>
 
       {/* Modals */}
-      <TeamModal isOpen={isTeamModalOpen} onClose={() => setIsTeamModalOpen(false)} onSave={(t) => { const newData = { ...data, teams: data.teams.find(tm=>tm.id===t.id) ? data.teams.map(tm=>tm.id===t.id?t:tm) : [...data.teams, t] }; setData(newData); executeSync(newData); }} onDelete={(t) => setConfirmDelete({ isOpen: true, team: t })} departments={data.departments} initialData={editingTeam} />
+      <TeamModal isOpen={isTeamModalOpen} allTeams={data.teams} onClose={() => setIsTeamModalOpen(false)} onSave={(t) => { const newData = { ...data, teams: data.teams.find(tm=>tm.id===t.id) ? data.teams.map(tm=>tm.id===t.id?t:tm) : [...data.teams, t] }; setData(newData); executeSync(newData); }} onDelete={(t) => { setConfirmDelete({ isOpen: true, team: t }); setIsTeamModalOpen(false); }} departments={data.departments} initialData={editingTeam} />
       <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} users={data.users} departments={data.departments} workItems={data.workItems} currentUser={currentUser!} onAddUser={u => {const nd = {...data, users: [...data.users, u]}; setData(nd); executeSync(nd);}} onDeleteUser={id => {const nd = {...data, users: data.users.filter(u=>u.id!==id)}; setData(nd); executeSync(nd);}} onUpdateDepts={depts => {const nd = {...data, departments: depts}; setData(nd); executeSync(nd);}} onRenameDept={(o, n) => { const nd = {...data, departments: data.departments.map(d=>d===o?n:d), teams: data.teams.map(t=>t.department===o?{...t,department:n}:t)}; setData(nd); executeSync(nd); }} onUpdateWorkItems={items => {const nd = {...data, workItems: items}; setData(nd); executeSync(nd);}} onImportData={nd => {setData(nd); executeSync(nd);}} currentData={data} onSaveFirebaseConfig={(config) => { 
           // Re-init logic handled in SettingsModal
           console.log("Saving new Firebase config...", config);

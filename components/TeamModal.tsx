@@ -4,7 +4,7 @@ import { Team, ShiftType, TeamStatus, Staff, MobileAsset } from '../types';
 import { 
   X, Plus, Trash2, User, Smartphone, Hammer, Cpu, ScanLine, 
   HardHat, IdCard, BadgeInfo, Truck, Layers, Info, Users, Briefcase,
-  Clock, Gauge, Wrench
+  Clock, Gauge, Wrench, AlertTriangle
 } from 'lucide-react';
 
 interface TeamModalProps {
@@ -14,12 +14,14 @@ interface TeamModalProps {
   onDelete?: (team: Team) => void;
   departments: string[];
   initialData?: Team;
+  allTeams: Team[];
 }
 
 type TabType = 'general' | 'drivers' | 'technicians' | 'assets';
 
-export const TeamModal: React.FC<TeamModalProps> = ({ isOpen, onClose, onSave, onDelete, departments, initialData }) => {
+export const TeamModal: React.FC<TeamModalProps> = ({ isOpen, onClose, onSave, onDelete, departments, initialData, allTeams }) => {
   const [activeTab, setActiveTab] = useState<TabType>('general');
+  const [validationError, setValidationError] = useState<string | null>(null);
   const [formData, setFormData] = useState<Partial<Team>>({
     vehicleId: '',
     vehicleCode: '',
@@ -40,6 +42,7 @@ export const TeamModal: React.FC<TeamModalProps> = ({ isOpen, onClose, onSave, o
   useEffect(() => {
     if (isOpen) {
       setActiveTab('general');
+      setValidationError(null);
       if (initialData) {
         const dataCopy = JSON.parse(JSON.stringify(initialData));
         if (!dataCopy.mobiles) dataCopy.mobiles = [];
@@ -82,6 +85,7 @@ export const TeamModal: React.FC<TeamModalProps> = ({ isOpen, onClose, onSave, o
   };
 
   const updateStaff = (type: 'driver' | 'tech', index: number, field: keyof Staff, value: string) => {
+    setValidationError(null);
     if (field === 'iqama') {
       const numericValue = value.replace(/\D/g, '');
       if (numericValue.length > 10) return;
@@ -155,13 +159,81 @@ export const TeamModal: React.FC<TeamModalProps> = ({ isOpen, onClose, onSave, o
     setFormData({ ...formData, mobiles });
   };
 
+  const validate = (): boolean => {
+    // 1. Check Vehicle ID Uniqueness
+    const duplicateVehicle = allTeams.find(t => 
+      t.vehicleId.toLowerCase().trim() === formData.vehicleId?.toLowerCase().trim() && 
+      t.id !== formData.id
+    );
+    if (duplicateVehicle) {
+      setValidationError(`رقم المركبة "${formData.vehicleId}" مسجل بالفعل لمركبة أخرى في النظام.`);
+      setActiveTab('general');
+      return false;
+    }
+
+    // 2. Check Vehicle Code Uniqueness (if provided)
+    if (formData.vehicleCode) {
+      const duplicateCode = allTeams.find(t => 
+        t.vehicleCode?.toLowerCase().trim() === formData.vehicleCode?.toLowerCase().trim() && 
+        t.id !== formData.id
+      );
+      if (duplicateCode) {
+        setValidationError(`كود السيارة "${formData.vehicleCode}" مستخدم بالفعل للمركبة ${duplicateCode.vehicleId}.`);
+        setActiveTab('general');
+        return false;
+      }
+    }
+
+    // 3. Check Staff Iqama Uniqueness (Drivers & Technicians)
+    const allStaff = [...(formData.drivers || []), ...(formData.technicians || [])];
+    for (const staff of allStaff) {
+      if (staff.iqama && staff.iqama.length > 0) {
+        // Find if this iqama is used in other teams
+        for (const team of allTeams) {
+          if (team.id === formData.id) continue;
+          
+          const inDrivers = team.drivers?.find(d => d.iqama === staff.iqama);
+          const inTechs = team.technicians?.find(t => t.iqama === staff.iqama);
+          
+          if (inDrivers || inTechs) {
+            setValidationError(`الموظف ذو الهوية (${staff.iqama}) - ${staff.name} - مسجل بالفعل في المركبة ${team.vehicleId}. لا يمكن تكراره.`);
+            setActiveTab(inDrivers ? 'drivers' : 'technicians');
+            return false;
+          }
+        }
+      }
+    }
+
+    // 4. Check Mobile Asset Uniqueness
+    if (formData.mobiles) {
+      for (const mobile of formData.mobiles) {
+        if (mobile.serial) {
+           for (const team of allTeams) {
+             if (team.id === formData.id) continue;
+             const dupMob = team.mobiles?.find(m => m.serial === mobile.serial);
+             if (dupMob) {
+                setValidationError(`سيريال الجوال (${mobile.serial}) مسجل بالفعل كعهدة في المركبة ${team.vehicleId}.`);
+                setActiveTab('assets');
+                return false;
+             }
+           }
+        }
+      }
+    }
+
+    return true;
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.vehicleId) {
-      alert("يرجى إدخال رقم المركبة");
+      setValidationError("يرجى إدخال رقم المركبة");
       setActiveTab('general');
       return;
     }
+
+    if (!validate()) return;
+
     onSave(formData as Team);
     onClose();
   };
@@ -199,16 +271,25 @@ export const TeamModal: React.FC<TeamModalProps> = ({ isOpen, onClose, onSave, o
 
         {/* Modal Content */}
         <div className="flex-1 overflow-y-auto p-8 custom-scrollbar bg-white">
+          
+          {/* Validation Warning Alert */}
+          {validationError && (
+            <div className="mb-6 p-4 bg-red-50 border-2 border-red-100 rounded-2xl flex items-center gap-4 text-red-600 animate-in fade-in slide-in-from-top-2">
+              <AlertTriangle className="shrink-0" size={24} />
+              <p className="font-black text-xs leading-relaxed">{validationError}</p>
+            </div>
+          )}
+
           {activeTab === 'general' && (
             <div className="space-y-8 animate-in slide-in-from-left-4 duration-300">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <InputGroup label="رقم المركبة / اللوحة" icon={<Truck size={18}/>}>
                   <input type="text" required className="w-full bg-slate-50 border-2 border-slate-100 p-4 rounded-2xl font-black text-sm outline-none focus:bg-white focus:border-[#2e52a1] transition-all shadow-sm" 
-                    value={formData.vehicleId} onChange={e => setFormData({...formData, vehicleId: e.target.value})} placeholder="أ ب ج 123" />
+                    value={formData.vehicleId} onChange={e => {setValidationError(null); setFormData({...formData, vehicleId: e.target.value})}} placeholder="أ ب ج 123" />
                 </InputGroup>
                 <InputGroup label="كود السيارة الفرعي" icon={<ScanLine size={18}/>}>
                   <input type="text" className="w-full bg-slate-50 border-2 border-slate-100 p-4 rounded-2xl font-black text-sm outline-none focus:bg-white focus:border-[#2e52a1] transition-all shadow-sm" 
-                    placeholder="CAR-001" value={formData.vehicleCode} onChange={e => setFormData({...formData, vehicleCode: e.target.value})} />
+                    placeholder="CAR-001" value={formData.vehicleCode} onChange={e => {setValidationError(null); setFormData({...formData, vehicleCode: e.target.value})}} />
                 </InputGroup>
                 <InputGroup label="موديل وسنة الصنع" icon={<Info size={18}/>}>
                   <input type="text" className="w-full bg-slate-50 border-2 border-slate-100 p-4 rounded-2xl font-black text-sm outline-none focus:bg-white focus:border-[#2e52a1] transition-all shadow-sm" 
@@ -321,7 +402,7 @@ export const TeamModal: React.FC<TeamModalProps> = ({ isOpen, onClose, onSave, o
                           <input placeholder="نوع الجهاز" className="bg-white border p-3 rounded-xl font-bold text-xs outline-none focus:border-indigo-500" 
                             value={m.type} onChange={e => updateMobile(i, 'type', e.target.value)} />
                           <input placeholder="سيريال الجهاز" className="bg-white border p-3 rounded-xl font-bold text-xs outline-none focus:border-indigo-500" 
-                            value={m.serial} onChange={e => updateMobile(i, 'serial', e.target.value)} />
+                            value={m.serial} onChange={e => {setValidationError(null); updateMobile(i, 'serial', e.target.value)}} />
                         </div>
                         <input placeholder="سيريال الشريحة SIM" className="bg-white border p-3 rounded-xl font-bold text-xs outline-none focus:border-indigo-500" 
                           value={m.simSerial} onChange={e => updateMobile(i, 'simSerial', e.target.value)} />
