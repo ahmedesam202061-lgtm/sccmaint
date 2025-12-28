@@ -1,9 +1,7 @@
 
-import * as firebaseApp from 'firebase/app';
+import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getDatabase, ref, set, onValue, Database, get, onDisconnect, push, remove, update } from 'firebase/database';
 import { AppData, FirebaseConfig, ActivityLog, MaintenanceLog, DailyWorkEntry } from '../types';
-
-const { initializeApp, getApps, getApp } = firebaseApp as any;
 
 const DEFAULT_CONFIG: FirebaseConfig = {
   apiKey: "AIzaSyCZdypFaIQvN7GJDuV-QfCwSNYrmVBX2TE",
@@ -16,18 +14,13 @@ const DEFAULT_CONFIG: FirebaseConfig = {
   measurementId: "G-35X9107HDR"
 };
 
-let app: any;
 let db: Database | undefined;
 
 export const initFirebase = (customConfig?: FirebaseConfig): boolean => {
   try {
     const configToUse = customConfig || DEFAULT_CONFIG;
-    const apps = (getApps ? getApps() : []) || [];
-    if (apps.length === 0) {
-      app = initializeApp(configToUse);
-    } else {
-      app = getApp ? getApp() : apps[0];
-    }
+    const apps = getApps();
+    const app = apps.length === 0 ? initializeApp(configToUse) : getApp();
     db = getDatabase(app);
     return true;
   } catch (error) {
@@ -50,7 +43,7 @@ export const subscribeToData = (callback: (data: AppData) => void) => {
         const { presence, logs, maintenanceLogs, workItems, dailyWorkLogs, ...rest } = data; 
         callback({
             ...rest,
-            logs: logsArray,
+            logs: logsArray.slice(-200), // الاحتفاظ بآخر 200 سجل فقط للأداء
             maintenanceLogs: mLogsArray,
             workItems: workItemsArray,
             dailyWorkLogs: dailyWorkLogsArray
