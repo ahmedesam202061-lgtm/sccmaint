@@ -1,9 +1,10 @@
+
 export enum Role {
-  PROJECT_MANAGER = 'مدير المشروع', // Admin
-  MAINTENANCE_MANAGER = 'مدير الصيانة', // Edit
-  DEVELOPER = 'مطور', // Full
-  ACCOUNTANT = 'محاسب', // View
-  SUPERVISOR = 'مشرف', // View
+  PROJECT_MANAGER = 'مدير المشروع', 
+  MAINTENANCE_MANAGER = 'مدير الصيانة',
+  DEVELOPER = 'مطور',
+  ACCOUNTANT = 'محاسب',
+  SUPERVISOR = 'مشرف',
 }
 
 export enum ShiftType {
@@ -26,10 +27,44 @@ export interface Staff {
 export interface MobileAsset {
   id: string;
   type: string;
-  serial: string; // SN
+  serial: string;
   simSerial: string;
-  receivedBy: string; // Name of staff
-  receiverIqama: string; // ID of staff
+  receivedBy: string;
+  receiverIqama: string;
+}
+
+export interface MaintenanceLog {
+  id: string;
+  teamId: string;
+  vehicleId: string;
+  userName: string;
+  type: 'stop' | 'start';
+  comment: string;
+  timestamp: number;
+  reporter?: string;
+  cost?: number;
+}
+
+// واجهة بند العمل (كتالوج البنود)
+export interface WorkItem {
+  id: string;
+  itemNumber: string; // رقم البند
+  description: string; // الوصف
+  price: number; // السعر
+}
+
+// واجهة سجل العمل اليومي للمركبة
+export interface DailyWorkEntry {
+  id: string;
+  teamId: string;
+  vehicleId: string;
+  itemNumber: string;
+  description: string;
+  quantity: number;
+  price: number;
+  totalCost: number;
+  timestamp: number;
+  userName: string;
 }
 
 export interface Team {
@@ -42,10 +77,10 @@ export interface Team {
   department: string;
   shift: ShiftType;
   status: TeamStatus;
+  lastStatusComment?: string;
   drivers: Staff[];
   technicians: Staff[];
   tools: string[];
-  // Refactored Mobile Fields
   mobiles: MobileAsset[]; 
   updatedAt: number;
 }
@@ -53,20 +88,20 @@ export interface Team {
 export interface User {
   id: string;
   name: string;
-  iqama: string; // Login ID
+  iqama: string;
   password?: string;
   role: Role;
   avatar?: string;
-  lastLogin?: number; // Timestamp
-  isOnline?: boolean; // Client-side flag (not persisted in AppData usually, handled by presence)
+  lastLogin?: number;
+  isOnline?: boolean;
 }
 
 export interface ActivityLog {
   id: string;
   userId: string;
   userName: string;
-  action: string; // "حذف فريق", "تعديل", "دخول"
-  details: string; // "فريق رقم 123"
+  action: string; 
+  details: string; 
   timestamp: number;
 }
 
@@ -74,7 +109,10 @@ export interface AppData {
   teams: Team[];
   users: User[];
   departments: string[];
-  logs?: ActivityLog[]; // Audit Trail
+  workItems: WorkItem[]; // قائمة البنود المعرفة
+  dailyWorkLogs: DailyWorkEntry[]; // سجل الإنتاجية
+  logs?: ActivityLog[];
+  maintenanceLogs?: MaintenanceLog[];
 }
 
 export interface FirebaseConfig {

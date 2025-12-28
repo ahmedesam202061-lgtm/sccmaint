@@ -1,3 +1,4 @@
+
 import { GoogleGenAI } from "@google/genai";
 import { AppData } from "../types";
 
@@ -23,6 +24,7 @@ export const askGemini = async (question: string, contextData: AppData): Promise
     return "خطأ: لم يتم إعداد مفتاح API في متغيرات البيئة.";
   }
 
+  // Use gemini-3-flash-preview for basic text tasks
   const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
 
   const prompt = `
@@ -34,13 +36,14 @@ export const askGemini = async (question: string, contextData: AppData): Promise
 
   try {
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3-flash-preview',
       contents: prompt,
       config: {
         systemInstruction: SYSTEM_INSTRUCTION,
       }
     });
 
+    // Access .text property directly as per guidelines
     return response.text || "لم أستطع توليد إجابة.";
   } catch (error: any) {
     console.error("Gemini Error:", error);
@@ -67,13 +70,14 @@ export const generateDashboardSummary = async (contextData: AppData): Promise<st
 
   try {
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3-flash-preview',
       contents: prompt,
       config: {
         systemInstruction: SYSTEM_INSTRUCTION,
       }
     });
 
+    // Access .text property directly as per guidelines
     return response.text || "";
   } catch (error: any) {
     console.error("Gemini Summary Error:", error);

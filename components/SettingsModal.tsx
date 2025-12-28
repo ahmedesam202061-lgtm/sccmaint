@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { User, Role, AppData, FirebaseConfig, Team } from '../types';
-import { X, UserPlus, Trash2, Download, Upload, Database, Settings, Cloud, AlertTriangle, KeyRound, FileText, Edit2, Check, Copy, FileSpreadsheet } from 'lucide-react';
+
+import React, { useState, useRef } from 'react';
+import { User, Role, AppData, FirebaseConfig, Team, WorkItem, ShiftType, TeamStatus } from '../types';
+import { X, UserPlus, Trash2, Download, Upload, Database, Settings, Cloud, FileText, Plus, Briefcase, Users, RefreshCcw, KeyRound, Save, AlertTriangle, Lock, Unlock, Settings2 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 
 interface SettingsModalProps {
@@ -8,33 +9,40 @@ interface SettingsModalProps {
   onClose: () => void;
   users: User[];
   departments: string[];
+  workItems: WorkItem[];
   currentUser: User;
   onAddUser: (u: User) => void;
   onDeleteUser: (id: string) => void;
   onUpdateDepts: (depts: string[]) => void;
   onRenameDept: (oldName: string, newName: string) => void;
+  onUpdateWorkItems: (items: WorkItem[]) => void;
   onImportData: (data: AppData) => void;
   currentData: AppData;
   onSaveFirebaseConfig: (config: FirebaseConfig) => void;
   onResetPassword: (userId: string) => void;
-  onImportTeams?: (teams: Partial<Team>[]) => void;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({ 
-  isOpen, onClose, users, departments, currentUser, 
-  onAddUser, onDeleteUser, onUpdateDepts, onRenameDept, onImportData, currentData, onSaveFirebaseConfig, onResetPassword, onImportTeams
+  isOpen, onClose, users, departments, workItems = [], currentUser, 
+  onAddUser, onDeleteUser, onUpdateDepts, onRenameDept, onUpdateWorkItems, onImportData, currentData, onSaveFirebaseConfig, onResetPassword
 }) => {
-  const [activeTab, setActiveTab] = useState<'users' | 'depts' | 'data' | 'cloud'>('users');
+  const [activeTab, setActiveTab] = useState<'users' | 'depts' | 'work_items' | 'data' | 'cloud'>('users');
   const [newUser, setNewUser] = useState<Partial<User>>({ name: '', iqama: '', role: Role.SUPERVISOR });
   const [newDept, setNewDept] = useState('');
-  const [firebaseJson, setFirebaseJson] = useState('');
-  
-  // State for renaming department
-  const [editingDeptIndex, setEditingDeptIndex] = useState<number | null>(null);
-  const [editDeptValue, setEditDeptValue] = useState('');
+  const [newItem, setNewItem] = useState<Partial<WorkItem>>({ itemNumber: '', description: '', price: 0 });
+  const [isEditCloudMode, setIsEditCloudMode] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Bulk Import State
-  const [importTeamsJson, setImportTeamsJson] = useState('');
+  const [fbConfig, setFbConfig] = useState<FirebaseConfig>({
+      apiKey: "",
+      authDomain: "",
+      databaseURL: "",
+      projectId: "",
+      storageBucket: "",
+      messagingSenderId: "",
+      appId: "",
+      measurementId: ""
+  });
 
   if (!isOpen) return null;
 
@@ -49,358 +57,184 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             avatar: `https://ui-avatars.com/api/?name=${newUser.name}&background=random`
         });
         setNewUser({ name: '', iqama: '', role: Role.SUPERVISOR });
-    } else {
-        alert("يرجى التأكد من إدخال الاسم ورقم الهوية (10 أرقام)");
     }
   };
 
-  const handleAddDept = (e: React.FormEvent) => {
+  const handleAddWorkItem = (e: React.FormEvent) => {
       e.preventDefault();
-      if(newDept && !departments.includes(newDept)) {
-          onUpdateDepts([...departments, newDept]);
-          setNewDept('');
+      if (newItem.itemNumber && newItem.description) {
+          onUpdateWorkItems([...workItems, { 
+              id: crypto.randomUUID(), 
+              itemNumber: newItem.itemNumber!, 
+              description: newItem.description!, 
+              price: Number(newItem.price || 0) 
+          }]);
+          setNewItem({ itemNumber: '', description: '', price: 0 });
       }
   };
 
-  const startEditingDept = (index: number, currentName: string) => {
-      setEditingDeptIndex(index);
-      setEditDeptValue(currentName);
-  };
-
-  const cancelEditingDept = () => {
-      setEditingDeptIndex(null);
-      setEditDeptValue('');
-  };
-
-  const saveEditedDept = (oldName: string) => {
-      if (editDeptValue.trim() && editDeptValue !== oldName) {
-          if (departments.includes(editDeptValue)) {
-              alert('هذا الاسم موجود بالفعل!');
-              return;
-          }
-          if (window.confirm(`هل أنت متأكد من تغيير اسم القسم من "${oldName}" إلى "${editDeptValue}"؟\nسيتم تحديث جميع الفرق المرتبطة بهذا القسم تلقائياً.`)) {
-              onRenameDept(oldName, editDeptValue);
-              setEditingDeptIndex(null);
-          }
-      } else {
-          setEditingDeptIndex(null);
+  const deleteWorkItem = (id: string) => {
+      if (window.confirm('هل أنت متأكد من حذف هذا البند؟')) {
+          onUpdateWorkItems(workItems.filter(i => i.id !== id));
       }
   };
 
-  const handleDeleteUserConfirm = (user: User) => {
-      if(window.confirm(`تحذير أمني:\n\nهل أنت متأكد تماماً من رغبتك في حذف المستخدم "${user.name}"؟\n\nهذا الإجراء نهائي ولا يمكن التراجع عنه.`)) {
-          onDeleteUser(user.id);
-      }
-  };
-
-  const handleDeleteDeptConfirm = (dept: string) => {
-      if(window.confirm(`تنبيه:\n\nهل أنت متأكد من حذف قسم "${dept}"؟\n\nسيتم إزالة القسم من القائمة المنسدلة للفرق الجديدة.`)) {
-          onUpdateDepts(departments.filter(d => d !== dept));
-      }
-  };
-
-  const handleResetPasswordConfirm = (user: User) => {
-    if(window.confirm(`هل أنت متأكد من إعادة ضبط كلمة المرور للمستخدم ${user.name}؟ سيطلب منه تعيين كلمة مرور جديدة عند تسجيل الدخول القادم.`)) {
-        onResetPassword(user.id);
-    }
-  };
-
-  const downloadUserReport = () => {
-    const headers = ['الاسم', 'رقم الهوية', 'الصلاحية/الدور'];
-    
-    const escape = (val: string) => `"${String(val).replace(/"/g, '""')}"`;
-
-    const rows = users.map(u => [
-        escape(u.name),
-        escape(u.iqama),
-        escape(u.role)
-    ]);
-
-    const csvContent = "data:text/csv;charset=utf-8,\uFEFF" 
-        + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-    
-    const link = document.createElement("a");
-    link.href = encodeURI(csvContent);
-    link.download = `users_permissions_report_${new Date().toISOString().slice(0,10)}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-  };
-
-  const exportData = () => {
-    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(currentData));
-    const downloadAnchorNode = document.createElement('a');
-    downloadAnchorNode.setAttribute("href",     dataStr);
-    downloadAnchorNode.setAttribute("download", "maintenance_backup.json");
-    document.body.appendChild(downloadAnchorNode);
-    downloadAnchorNode.click();
-    downloadAnchorNode.remove();
-  };
-
-  const importData = (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
-      if(!file) return;
-      const reader = new FileReader();
-      reader.onload = (evt) => {
-          try {
-            const parsed = JSON.parse(evt.target?.result as string);
-            onImportData(parsed);
-            alert('تم استعادة البيانات بنجاح');
-          } catch(err) {
-              alert('فشل قراءة الملف');
-          }
-      };
-      reader.readAsText(file);
-  };
-
-  // --- EXCEL IMPORT LOGIC ---
-  
   const downloadExcelTemplate = () => {
       const headers = [
-          'رقم المركبة', 'كود السيارة', 'الموديل', 
-          'القسم', // Should match app depts
-          'الوردية (صباحي/مسائي)', 'الحالة (نشط/متوقف)', 
+          'رقم المركبة', 'كود المركبة', 'الموديل', 'القسم', 'الوردية (صباحي/مسائي/فترتين)', 
           'مستأجرة (نعم/لا)', 'شركة التأجير', 
-          'اسم السائق 1', 'هوية السائق 1', 'اسم السائق 2', 'هوية السائق 2',
-          'اسم الفني 1', 'هوية الفني 1', 
-          'اسم الفني 2', 'هوية الفني 2',
-          'اسم الفني 3', 'هوية الفني 3',
-          'اسم الفني 4', 'هوية الفني 4',
-          'جوال 1 - نوع', 'جوال 1 - SN', 'جوال 1 - SIM', 'جوال 1 - المستلم', 'جوال 1 - هوية المستلم',
-          'جوال 2 - نوع', 'جوال 2 - SN', 'جوال 2 - SIM', 'جوال 2 - المستلم', 'جوال 2 - هوية المستلم',
-          'العدد والأدوات (مفصول بفاصلة)'
+          'سائق 1 اسم', 'سائق 1 هوية', 
+          'سائق 2 اسم', 'سائق 2 هوية',
+          'فني 1 اسم', 'فني 1 هوية',
+          'فني 2 اسم', 'فني 2 هوية',
+          'فني 3 اسم', 'فني 3 هوية'
       ];
-
-      // Use the first available department as an example
-      const sampleDept = departments.length > 0 ? departments[0] : 'عام';
-
-      const data = [
-          [
-            'أ ب ج 1234', 'A100', 'تويوتا 2023', sampleDept, 'صباحي', 'نشط', 
-            'لا', '', 
-            'محمد علي', '1000000001', '', '', 
-            'سعيد أحمد', '2000000001', 'خالد عمر', '2000000002', '', '', '', '',
-            'Samsung A12', 'SN12345', '89966...', 'سعيد أحمد', '2000000001',
-            '', '', '', '', '',
-            'دريل، شنطة عدة، سلم'
-          ]
-      ];
-      
-      const ws = XLSX.utils.aoa_to_sheet([headers, ...data]);
-      
+      const ws = XLSX.utils.aoa_to_sheet([headers]);
       const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, "الفرق");
-      XLSX.writeFile(wb, "نموذج_استيراد_الفرق.xlsx");
+      XLSX.utils.book_append_sheet(wb, ws, "نموذج البيانات");
+      XLSX.writeFile(wb, "SCC_Teams_Template.xlsx");
   };
 
-  const handleExcelImport = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
-      if (!file || !onImportTeams) return;
+      if (!file) return;
 
       const reader = new FileReader();
       reader.onload = (evt) => {
-          try {
-              const bstr = evt.target?.result;
-              const wb = XLSX.read(bstr, { type: 'binary' });
-              const wsName = wb.SheetNames[0];
-              const ws = wb.Sheets[wsName];
-              const data = XLSX.utils.sheet_to_json<any>(ws);
+          const bstr = evt.target?.result;
+          const wb = XLSX.read(bstr, { type: 'binary' });
+          const wsname = wb.SheetNames[0];
+          const ws = wb.Sheets[wsname];
+          const data: any[] = XLSX.utils.sheet_to_json(ws);
 
-              const teams: Partial<Team>[] = data.map((row) => {
-                  const drivers = [];
-                  if (row['اسم السائق 1']) drivers.push({ name: row['اسم السائق 1'], iqama: String(row['هوية السائق 1'] || '') });
-                  if (row['اسم السائق 2']) drivers.push({ name: row['اسم السائق 2'], iqama: String(row['هوية السائق 2'] || '') });
+          const newTeams: Team[] = data.map(row => {
+              const drivers = [];
+              if (row['سائق 1 اسم']) drivers.push({ id: crypto.randomUUID(), name: String(row['سائق 1 اسم']), iqama: String(row['سائق 1 هوية'] || '') });
+              if (row['سائق 2 اسم']) drivers.push({ id: crypto.randomUUID(), name: String(row['سائق 2 اسم']), iqama: String(row['سائق 2 هوية'] || '') });
 
-                  const technicians = [];
-                  if (row['اسم الفني 1']) technicians.push({ name: row['اسم الفني 1'], iqama: String(row['هوية الفني 1'] || '') });
-                  if (row['اسم الفني 2']) technicians.push({ name: row['اسم الفني 2'], iqama: String(row['هوية الفني 2'] || '') });
-                  if (row['اسم الفني 3']) technicians.push({ name: row['اسم الفني 3'], iqama: String(row['هوية الفني 3'] || '') });
-                  if (row['اسم الفني 4']) technicians.push({ name: row['اسم الفني 4'], iqama: String(row['هوية الفني 4'] || '') });
+              const techs = [];
+              if (row['فني 1 اسم']) techs.push({ id: crypto.randomUUID(), name: String(row['فني 1 اسم']), iqama: String(row['فني 1 هوية'] || '') });
+              if (row['فني 2 اسم']) techs.push({ id: crypto.randomUUID(), name: String(row['فني 2 اسم']), iqama: String(row['فني 2 هوية'] || '') });
+              if (row['فني 3 اسم']) techs.push({ id: crypto.randomUUID(), name: String(row['فني 3 اسم']), iqama: String(row['فني 3 هوية'] || '') });
 
-                  const parseBool = (val: any) => {
-                    if (typeof val === 'boolean') return val;
-                    const s = String(val || '').trim().toLowerCase();
-                    return s.includes('نعم') || s.includes('yes') || s === 'true';
-                  };
+              return {
+                  id: crypto.randomUUID(),
+                  vehicleId: String(row['رقم المركبة'] || 'N/A'),
+                  vehicleCode: String(row['كود المركبة'] || ''),
+                  vehicleModel: String(row['الموديل'] || ''),
+                  department: row['الالقسم'] || departments[0] || 'عام',
+                  shift: row['الوردية'] === 'مسائي' ? ShiftType.EVENING : (row['الوردية'] === 'فترتين' ? ShiftType.DOUBLE : ShiftType.MORNING),
+                  isRented: row['مستأجرة'] === 'نعم',
+                  rentalCompany: String(row['شركة التأجير'] || ''),
+                  status: TeamStatus.ACTIVE,
+                  drivers,
+                  technicians: techs,
+                  tools: [],
+                  mobiles: [],
+                  updatedAt: Date.now()
+              };
+          });
 
-                  const parseTools = (val: any): string[] => {
-                      if (!val) return [];
-                      return String(val).split(/[,،]/).map(t => t.trim()).filter(t => t !== '');
-                  };
-
-                  // Parse Mobiles (Up to 2 dynamic columns for example)
-                  const mobiles = [];
-                  // Mobile 1
-                  if (row['جوال 1 - نوع'] || row['جوال 1 - SN']) {
-                      mobiles.push({
-                          id: crypto.randomUUID(),
-                          type: row['جوال 1 - نوع'] || '',
-                          serial: String(row['جوال 1 - SN'] || ''),
-                          simSerial: String(row['جوال 1 - SIM'] || ''),
-                          receivedBy: row['جوال 1 - المستلم'] || '',
-                          receiverIqama: String(row['جوال 1 - هوية المستلم'] || '')
-                      });
-                  }
-                  // Mobile 2
-                  if (row['جوال 2 - نوع'] || row['جوال 2 - SN']) {
-                    mobiles.push({
-                        id: crypto.randomUUID(),
-                        type: row['جوال 2 - نوع'] || '',
-                        serial: String(row['جوال 2 - SN'] || ''),
-                        simSerial: String(row['جوال 2 - SIM'] || ''),
-                        receivedBy: row['جوال 2 - المستلم'] || '',
-                        receiverIqama: String(row['جوال 2 - هوية المستلم'] || '')
-                    });
-                }
-
-                  return {
-                      vehicleId: String(row['رقم المركبة'] || 'غير محدد'),
-                      vehicleCode: String(row['كود السيارة'] || ''),
-                      vehicleModel: String(row['الموديل'] || ''),
-                      department: String(row['القسم'] || 'عام'),
-                      shift: String(row['الوردية (صباحي/مسائي)'] || '').includes('مسائي') ? 'مسائي' : 'صباحي',
-                      status: String(row['الحالة (نشط/متوقف)'] || '').includes('متوقف') ? 'متوقف' : 'نشط',
-                      isRented: parseBool(row['مستأجرة (نعم/لا)']),
-                      rentalCompany: row['شركة التأجير'] || '',
-                      mobiles: mobiles,
-                      drivers,
-                      technicians,
-                      tools: parseTools(row['العدد والأدوات (مفصول بفاصلة)'])
-                  };
+          if (confirm(`تم اكتشاف ${newTeams.length} فرق. هل تريد دمجهم مع البيانات الحالية؟`)) {
+              onImportData({
+                  ...currentData,
+                  teams: [...currentData.teams, ...newTeams]
               });
-
-              if (window.confirm(`تم العثور على ${teams.length} فريق في ملف Excel. هل تريد إضافتهم؟`)) {
-                  if (onImportTeams) onImportTeams(teams);
-                  alert('تمت العملية بنجاح!');
-              }
-              
-          } catch (error) {
-              console.error(error);
-              alert('فشل قراءة ملف Excel. يرجى التأكد من استخدام القالب الصحيح.');
           }
       };
       reader.readAsBinaryString(file);
-      e.target.value = '';
-  };
-
-  // --- END EXCEL IMPORT ---
-
-  const handleBulkImportTeams = () => {
-      if (!onImportTeams || !importTeamsJson.trim()) return;
-      try {
-          const teams = JSON.parse(importTeamsJson);
-          if (!Array.isArray(teams)) {
-              alert('يجب أن يكون الملف مصفوفة JSON (Array)');
-              return;
-          }
-          if (window.confirm(`سيتم إضافة ${teams.length} فريق. هل أنت متأكد؟`)) {
-              onImportTeams(teams);
-              setImportTeamsJson('');
-              alert('تمت إضافة الفرق بنجاح');
-          }
-      } catch (e) {
-          alert('خطأ في تنسيق JSON. تأكد من صحة الأقواس والفواصل.');
-      }
-  };
-
-  const saveCloudConfig = () => {
-      try {
-          const config = JSON.parse(firebaseJson);
-          if (!config.apiKey || !config.appId) {
-             alert('يبدو أن التكوين غير مكتمل. تأكد من نسخ كائن JSON بالكامل من إعدادات مشروع Firebase (Web App).');
-             return;
-          }
-          onSaveFirebaseConfig(config);
-          alert('تم حفظ إعدادات السحابة. سيتم التزامن الآن.');
-      } catch(e) {
-          alert('تنسيق JSON غير صحيح. تأكد من نسخ الكود بدقة.');
-      }
   };
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-lg shadow-xl w-full max-w-4xl h-[80vh] flex flex-col">
-        <div className="flex justify-between items-center p-6 border-b">
-          <h2 className="text-xl font-bold flex items-center gap-2"><Settings /> الإعدادات المتقدمة</h2>
-          <button type="button" onClick={onClose}><X /></button>
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[60] p-4 font-sans">
+      <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-5xl h-[85vh] flex flex-col overflow-hidden border border-gray-100">
+        <div className="flex justify-between items-center p-6 border-b bg-gray-50">
+          <h2 className="text-xl font-bold flex items-center gap-2 text-gray-800"><Settings className="text-blue-600" /> إعدادات النظام</h2>
+          <button onClick={onClose} className="p-2 hover:bg-white rounded-full transition-all shadow-sm text-gray-400 hover:text-gray-600"><X size={24}/></button>
         </div>
 
-        <div className="flex border-b overflow-x-auto">
-          <button type="button" onClick={() => setActiveTab('users')} className={`p-4 font-medium whitespace-nowrap ${activeTab === 'users' ? 'text-blue-600 border-b-2 border-blue-600' : 'text-gray-500'}`}>المستخدمين</button>
-          <button type="button" onClick={() => setActiveTab('depts')} className={`p-4 font-medium whitespace-nowrap ${activeTab === 'depts' ? 'text-blue-600 border-b-2 border-blue-600' : 'text-gray-500'}`}>الأقسام</button>
-          <button type="button" onClick={() => setActiveTab('data')} className={`p-4 font-medium whitespace-nowrap ${activeTab === 'data' ? 'text-blue-600 border-b-2 border-blue-600' : 'text-gray-500'}`}>نسخ احتياطي</button>
-          <button type="button" onClick={() => setActiveTab('cloud')} className={`p-4 font-medium whitespace-nowrap flex items-center gap-2 ${activeTab === 'cloud' ? 'text-blue-600 border-b-2 border-blue-600' : 'text-gray-500'}`}>
-             <Cloud size={18}/> الربط السحابي
-          </button>
+        <div className="flex border-b overflow-x-auto bg-white">
+          <TabButton active={activeTab === 'users'} onClick={() => setActiveTab('users')} icon={<Users size={18}/>} label="المستخدمين" />
+          <TabButton active={activeTab === 'depts'} onClick={() => setActiveTab('depts')} icon={<Database size={18}/>} label="الأقسام" />
+          <TabButton active={activeTab === 'work_items'} onClick={() => setActiveTab('work_items')} icon={<Briefcase size={18}/>} label="بنود الأعمال" />
+          <TabButton active={activeTab === 'data'} onClick={() => setActiveTab('data')} icon={<FileText size={18}/>} label="البيانات" />
+          <TabButton active={activeTab === 'cloud'} onClick={() => { setActiveTab('cloud'); setIsEditCloudMode(false); }} icon={<Cloud size={18}/>} label="السحابة" />
         </div>
 
-        <div className="flex-1 overflow-y-auto p-6 bg-gray-50">
+        <div className="flex-1 overflow-y-auto p-8 bg-gray-50/50">
             {activeTab === 'users' && (
-                <div>
-                    <form onSubmit={handleAddUser} className="bg-white p-4 rounded shadow mb-4 flex flex-col md:flex-row gap-2 md:items-end">
+                <div className="space-y-6">
+                    <form onSubmit={handleAddUser} className="bg-white p-6 rounded-2xl shadow-sm flex flex-col md:flex-row gap-4 items-end border border-gray-100">
                         <div className="flex-1">
-                            <label className="text-xs text-gray-500">الاسم</label>
-                            <input value={newUser.name} onChange={e=>setNewUser({...newUser, name: e.target.value})} className="w-full border p-2 rounded" required />
+                            <label className="text-xs font-bold text-gray-400 mb-1 block">الاسم</label>
+                            <input value={newUser.name} onChange={e=>setNewUser({...newUser, name: e.target.value})} className="w-full bg-gray-50 border rounded-xl p-3 font-bold focus:ring-2 focus:ring-blue-500 outline-none" required />
                         </div>
                         <div className="flex-1">
-                            <label className="text-xs text-gray-500">رقم الهوية</label>
-                            <input 
-                                value={newUser.iqama} 
-                                onChange={e=> {
-                                    const val = e.target.value.replace(/\D/g, '');
-                                    if(val.length <= 10) setNewUser({...newUser, iqama: val});
-                                }} 
-                                maxLength={10}
-                                placeholder="10 أرقام"
-                                className="w-full border p-2 rounded" required 
-                            />
+                            <label className="text-xs font-bold text-gray-400 mb-1 block">الهوية</label>
+                            <input value={newUser.iqama} onChange={e=>setNewUser({...newUser, iqama: e.target.value})} maxLength={10} className="w-full bg-gray-50 border rounded-xl p-3 font-bold focus:ring-2 focus:ring-blue-500 outline-none" required />
                         </div>
                         <div className="flex-1">
-                            <label className="text-xs text-gray-500">الصلاحية</label>
-                            <select value={newUser.role} onChange={e=>setNewUser({...newUser, role: e.target.value as Role})} className="w-full border p-2 rounded">
+                            <label className="text-xs font-bold text-gray-400 mb-1 block">الصلاحية</label>
+                            <select value={newUser.role} onChange={e=>setNewUser({...newUser, role: e.target.value as Role})} className="w-full bg-gray-50 border rounded-xl p-3 font-bold outline-none">
                                 {Object.values(Role).map(r => <option key={r} value={r}>{r}</option>)}
                             </select>
                         </div>
-                        <button type="submit" className="bg-blue-600 text-white p-2 rounded hover:bg-blue-700 mt-2 md:mt-0"><UserPlus /></button>
+                        <button type="submit" className="bg-blue-600 text-white p-4 rounded-xl hover:bg-blue-700 transition-all shadow-md active:scale-95"><Plus size={20}/></button>
                     </form>
-                    
-                    <div className="flex justify-between items-center mb-2 px-1">
-                        <h3 className="font-bold text-gray-700 text-sm">قائمة المستخدمين المسجلين</h3>
-                        <button onClick={downloadUserReport} className="flex items-center gap-2 text-xs font-medium text-blue-700 bg-blue-100 hover:bg-blue-200 px-3 py-1.5 rounded transition">
-                            <FileText size={14}/> تصدير تقرير الصلاحيات
-                        </button>
+                    <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-sm">
+                        {users.map(u => (
+                            <div key={u.id} className="flex items-center justify-between p-4 border-b last:border-0 hover:bg-gray-50 transition-colors">
+                                <div className="flex items-center gap-4">
+                                    <img src={u.avatar} className="w-10 h-10 rounded-lg shadow-sm" />
+                                    <div><p className="font-bold text-gray-800">{u.name}</p><p className="text-xs text-gray-400">{u.iqama} - {u.role}</p></div>
+                                </div>
+                                <div className="flex gap-2">
+                                    <button onClick={() => onResetPassword(u.id)} className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg" title="تصفير الباسورد"><KeyRound size={18}/></button>
+                                    <button onClick={() => onDeleteUser(u.id)} className="p-2 text-red-500 hover:bg-red-50 rounded-lg"><Trash2 size={18}/></button>
+                                </div>
+                            </div>
+                        ))}
                     </div>
+                </div>
+            )}
 
-                    <div className="bg-white rounded shadow overflow-x-auto">
-                        <table className="w-full text-right min-w-[500px]">
-                            <thead className="bg-gray-100">
+            {activeTab === 'work_items' && (
+                <div className="space-y-6">
+                    <form onSubmit={handleAddWorkItem} className="bg-white p-6 rounded-2xl shadow-sm grid grid-cols-1 md:grid-cols-4 gap-4 items-end border border-gray-100">
+                        <div>
+                            <label className="text-xs font-bold text-gray-400 mb-1 block">رقم البند</label>
+                            <input value={newItem.itemNumber} onChange={e=>setNewItem({...newItem, itemNumber: e.target.value})} className="w-full bg-gray-50 border rounded-xl p-3 font-bold" required placeholder="مثال: 101" />
+                        </div>
+                        <div className="md:col-span-2">
+                            <label className="text-xs font-bold text-gray-400 mb-1 block">الوصف</label>
+                            <input value={newItem.description} onChange={e=>setNewItem({...newItem, description: e.target.value})} className="w-full bg-gray-50 border rounded-xl p-3 font-bold" required placeholder="وصف العمل المنفذ..." />
+                        </div>
+                        <div>
+                            <label className="text-xs font-bold text-gray-400 mb-1 block">السعر (ريال)</label>
+                            <div className="flex gap-2">
+                                <input type="number" value={newItem.price} onChange={e=>setNewItem({...newItem, price: Number(e.target.value)})} className="flex-1 bg-gray-50 border rounded-xl p-3 font-bold" required />
+                                <button type="submit" className="bg-green-600 text-white p-4 rounded-xl shadow-md"><Plus size={20}/></button>
+                            </div>
+                        </div>
+                    </form>
+                    <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-sm">
+                        <table className="w-full text-right">
+                            <thead className="bg-gray-50 border-b">
                                 <tr>
-                                    <th className="p-3">الاسم</th>
-                                    <th className="p-3">الهوية</th>
-                                    <th className="p-3">الدور</th>
-                                    <th className="p-3">إجراء</th>
+                                    <th className="p-4 font-bold text-xs text-gray-400">رقم البند</th>
+                                    <th className="p-4 font-bold text-xs text-gray-400">الوصف</th>
+                                    <th className="p-4 font-bold text-xs text-gray-400">السعر</th>
+                                    <th className="p-4 font-bold text-xs text-gray-400 text-center">الإجراء</th>
                                 </tr>
                             </thead>
-                            <tbody>
-                                {users.map(u => (
-                                    <tr key={u.id} className="border-t">
-                                        <td className="p-3 flex items-center gap-2">
-                                            <img src={u.avatar} className="w-6 h-6 rounded-full" />
-                                            {u.name}
-                                        </td>
-                                        <td className="p-3">{u.iqama}</td>
-                                        <td className="p-3"><span className="px-2 py-1 rounded bg-gray-200 text-xs">{u.role}</span></td>
-                                        <td className="p-3 flex gap-2">
-                                            {u.id !== currentUser.id && (
-                                                <>
-                                                    <button type="button" onClick={() => handleResetPasswordConfirm(u)} className="text-orange-500 hover:text-orange-700" title="إعادة تعيين كلمة المرور">
-                                                        <KeyRound size={16} />
-                                                    </button>
-                                                    <button type="button" onClick={() => handleDeleteUserConfirm(u)} className="text-red-500 hover:text-red-700" title="حذف المستخدم">
-                                                        <Trash2 size={16}/>
-                                                    </button>
-                                                </>
-                                            )}
+                            <tbody className="divide-y divide-gray-50">
+                                {workItems.map(item => (
+                                    <tr key={item.id} className="hover:bg-gray-50 transition-colors">
+                                        <td className="p-4 font-black text-blue-600">{item.itemNumber}</td>
+                                        <td className="p-4 font-bold text-gray-700">{item.description}</td>
+                                        <td className="p-4 font-black text-green-600">{item.price} ريال</td>
+                                        <td className="p-4 text-center">
+                                            <button onClick={() => deleteWorkItem(item.id)} className="text-red-400 hover:text-red-600 p-2 rounded-lg transition-colors"><Trash2 size={18}/></button>
                                         </td>
                                     </tr>
                                 ))}
@@ -411,152 +245,124 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
 
             {activeTab === 'depts' && (
-                <div className="max-w-md mx-auto">
-                    <form onSubmit={handleAddDept} className="flex gap-2 mb-4">
-                        <input value={newDept} onChange={e => setNewDept(e.target.value)} placeholder="اسم القسم الجديد" className="flex-1 border p-2 rounded" />
-                        <button type="submit" className="bg-green-600 text-white px-4 rounded">إضافة</button>
+                <div className="space-y-6">
+                    <form onSubmit={e => {
+                        e.preventDefault();
+                        if (newDept.trim() && !departments.includes(newDept.trim())) {
+                          onUpdateDepts([...departments, newDept.trim()]);
+                          setNewDept('');
+                        }
+                    }} className="bg-white p-6 rounded-2xl shadow-sm flex gap-4 border border-gray-100">
+                        <input value={newDept} onChange={e=>setNewDept(e.target.value)} className="flex-1 bg-gray-50 border rounded-xl p-3 font-bold" placeholder="اسم القسم الجديد..." />
+                        <button type="submit" className="bg-blue-600 text-white px-8 rounded-xl font-bold shadow-md">إضافة</button>
                     </form>
-                    <ul className="bg-white rounded shadow divide-y">
-                        {departments.map((d, i) => (
-                            <li key={i} className="p-3 flex justify-between items-center h-16">
-                                {editingDeptIndex === i ? (
-                                    <div className="flex gap-2 flex-1 animate-in fade-in">
-                                        <input 
-                                            value={editDeptValue} 
-                                            onChange={e => setEditDeptValue(e.target.value)}
-                                            className="flex-1 border p-1 rounded"
-                                            autoFocus
-                                        />
-                                        <button onClick={() => saveEditedDept(d)} className="text-green-600 bg-green-50 p-1.5 rounded hover:bg-green-100" title="حفظ">
-                                            <Check size={18}/>
-                                        </button>
-                                        <button onClick={cancelEditingDept} className="text-gray-500 bg-gray-100 p-1.5 rounded hover:bg-gray-200" title="إلغاء">
-                                            <X size={18}/>
-                                        </button>
-                                    </div>
-                                ) : (
-                                    <>
-                                        <span>{d}</span>
-                                        <div className="flex gap-2">
-                                            <button type="button" onClick={() => startEditingDept(i, d)} className="text-blue-500 hover:text-blue-700 bg-blue-50 p-1.5 rounded hover:bg-blue-100" title="تعديل اسم القسم">
-                                                <Edit2 size={16}/>
-                                            </button>
-                                            <button type="button" onClick={() => handleDeleteDeptConfirm(d)} className="text-red-500 hover:text-red-700 bg-red-50 p-1.5 rounded hover:bg-red-100" title="حذف القسم">
-                                                <Trash2 size={16}/>
-                                            </button>
-                                        </div>
-                                    </>
-                                )}
-                            </li>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {departments.map(d => (
+                            <div key={d} className="bg-white p-4 rounded-xl border border-gray-100 flex justify-between items-center shadow-sm">
+                                <span className="font-bold text-gray-700">{d}</span>
+                                <button onClick={() => onUpdateDepts(departments.filter(x => x !== d))} className="text-red-400 hover:text-red-600 transition-colors"><Trash2 size={18}/></button>
+                            </div>
                         ))}
-                    </ul>
+                    </div>
                 </div>
             )}
 
             {activeTab === 'data' && (
                 <div className="space-y-8">
-                    {/* EXCEL IMPORT SECTION */}
-                     <div className="bg-white p-6 rounded-lg shadow-sm border border-green-100">
-                         <h3 className="font-bold text-green-700 flex items-center gap-2 mb-3">
-                             <FileSpreadsheet size={20}/> استيراد من Excel
-                         </h3>
-                         <p className="text-sm text-gray-600 mb-4">
-                             يمكنك إضافة مئات الفرق دفعة واحدة عن طريق رفع ملف Excel.
-                         </p>
-                         
-                         <div className="flex flex-col md:flex-row gap-4 items-start">
-                             <button 
-                                onClick={downloadExcelTemplate}
-                                className="flex items-center gap-2 bg-gray-100 text-gray-700 px-4 py-2 rounded-lg text-sm hover:bg-gray-200 border"
-                             >
-                                 <Download size={16}/> تحميل نموذج Excel فارغ
-                             </button>
-                             
-                             <label className="flex items-center gap-2 bg-green-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-green-700 cursor-pointer shadow-md">
-                                 <Upload size={16}/> رفع ملف Excel وتعبئة البيانات
-                                 <input 
-                                    type="file" 
-                                    accept=".xlsx, .xls" 
-                                    onChange={handleExcelImport}
-                                    className="hidden" 
-                                 />
-                             </label>
-                         </div>
-                    </div>
-
-                    {/* Bulk Import Section */}
-                    <div className="bg-white p-4 rounded-lg shadow-sm border border-indigo-100">
-                         <h3 className="font-bold text-indigo-700 flex items-center gap-2 mb-2">
-                             <Copy size={18}/> إضافة فرق (JSON متقدم)
-                         </h3>
-                         <textarea 
-                             className="w-full h-24 border border-gray-300 rounded p-2 text-xs font-mono mb-3 bg-gray-50 focus:ring-2 focus:ring-indigo-500 outline-none"
-                             dir="ltr"
-                             placeholder='[{"vehicleId": "123", "department": "كهرباء", ...}]'
-                             value={importTeamsJson}
-                             onChange={e => setImportTeamsJson(e.target.value)}
-                         ></textarea>
-                         <button 
-                             onClick={handleBulkImportTeams} 
-                             className="bg-indigo-600 text-white px-4 py-2 rounded text-sm hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed"
-                             disabled={!importTeamsJson.trim()}
-                         >
-                             إضافة JSON
-                         </button>
-                    </div>
-
-                    <div className="flex flex-col gap-4 items-center justify-center text-center border-t pt-8">
-                        <Database size={48} className="text-gray-300" />
-                        <p className="max-w-md text-gray-500">يمكنك تصدير قاعدة البيانات كاملة كملف JSON للاحتفاظ بنسخة احتياطية، أو استعادة البيانات في حالة الفقدان.</p>
-                        <div className="flex gap-4">
-                            <button type="button" onClick={exportData} className="flex items-center gap-2 bg-blue-600 text-white px-6 py-3 rounded hover:bg-blue-700">
-                                <Download /> تصدير البيانات
-                            </button>
-                            <label className="flex items-center gap-2 bg-gray-600 text-white px-6 py-3 rounded hover:bg-gray-700 cursor-pointer">
-                                <Upload /> استيراد النسخة الاحتياطية (JSON)
-                                <input type="file" accept=".json" onChange={importData} className="hidden" />
-                            </label>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div className="bg-white p-8 rounded-[2rem] border border-gray-100 shadow-sm flex flex-col items-center text-center">
+                            <div className="w-16 h-16 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center mb-4"><Download size={32}/></div>
+                            <h3 className="text-lg font-bold text-gray-800 mb-2">تنزيل النموذج</h3>
+                            <p className="text-sm text-gray-400 mb-6">قم بتنزيل ملف Excel فارغ لتعبئة بيانات الفرق والسيارات والموظفين.</p>
+                            <button onClick={downloadExcelTemplate} className="w-full bg-[#2e52a1] text-white py-4 rounded-2xl font-bold shadow-lg shadow-blue-500/20 active:scale-95 transition-all">تحميل النموذج</button>
                         </div>
+                        <div className="bg-white p-8 rounded-[2rem] border border-gray-100 shadow-sm flex flex-col items-center text-center">
+                            <div className="w-16 h-16 bg-green-50 text-green-600 rounded-2xl flex items-center justify-center mb-4"><Upload size={32}/></div>
+                            <h3 className="text-lg font-bold text-gray-800 mb-2">رفع البيانات</h3>
+                            <p className="text-sm text-gray-400 mb-6">ارفع ملف Excel المعبأ لاستيراد بيانات الفرق تلقائياً إلى النظام.</p>
+                            <input type="file" ref={fileInputRef} onChange={handleFileUpload} accept=".xlsx, .xls" className="hidden" />
+                            <button onClick={() => fileInputRef.current?.click()} className="w-full bg-green-600 text-white py-4 rounded-2xl font-bold shadow-lg shadow-green-500/20 active:scale-95 transition-all">اختيار الملف ورفعه</button>
+                        </div>
+                    </div>
+                    <div className="bg-amber-50 border border-amber-200 p-6 rounded-2xl flex gap-4">
+                        <AlertTriangle className="text-amber-600 shrink-0" size={24}/>
+                        <p className="text-xs text-amber-800 font-bold leading-relaxed">
+                            تنبيه: عند استيراد البيانات من ملف Excel، يرجى التأكد من التزامك بتنسيق الأعمدة الموجود في النموذج لتفادي حدوث أخطاء في العرض.
+                        </p>
                     </div>
                 </div>
             )}
 
             {activeTab === 'cloud' && (
-                <div className="max-w-2xl mx-auto">
-                    <div className="bg-yellow-50 border-r-4 border-yellow-400 p-4 mb-4 rounded">
-                        <div className="flex items-start">
-                            <AlertTriangle className="text-yellow-500 ml-2 mt-1" size={20}/>
-                            <div>
-                                <h3 className="font-bold text-yellow-800">تنبيه هام</h3>
-                                <p className="text-sm text-yellow-700 mt-1">
-                                    الكود الذي يبدأ بـ <code>require('firebase-admin')</code> خاص بالسيرفر ولا يعمل هنا.
-                                    <br />
-                                    لربط التطبيق، اذهب إلى Firebase Console {'>'} Project Settings {'>'} General {'>'} Your apps {'>'} Web App.
-                                    وانسخ كائن <code>firebaseConfig</code> فقط.
-                                </p>
+                <div className="max-w-3xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4">
+                    <div className="bg-white p-8 rounded-[2.5rem] border border-gray-100 shadow-sm space-y-6 relative overflow-hidden">
+                        {!isEditCloudMode ? (
+                          <div className="text-center py-6 space-y-6">
+                            <div className="w-24 h-24 bg-blue-50 text-[#2e52a1] rounded-[2rem] flex items-center justify-center mx-auto shadow-inner">
+                              <Cloud size={48} className="animate-pulse" />
                             </div>
-                        </div>
+                            <div>
+                              <h3 className="text-xl font-black text-gray-800">قاعدة البيانات السحابية</h3>
+                              <p className="text-sm text-gray-400 mt-2 max-w-sm mx-auto leading-relaxed">
+                                النظام مربوط حالياً بقاعدة بيانات Firebase مركزية لضمان مزامنة البيانات بين جميع المستخدمين.
+                              </p>
+                            </div>
+                            <div className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-50 text-emerald-600 rounded-full border border-emerald-100">
+                                <div className="w-2 h-2 bg-emerald-500 rounded-full animate-ping"></div>
+                                <span className="text-xs font-black">الاتصال نشط ومستقر</span>
+                            </div>
+                            <div className="pt-4">
+                              <button 
+                                onClick={() => setIsEditCloudMode(true)}
+                                className="px-8 py-4 bg-gray-100 text-gray-600 hover:bg-gray-900 hover:text-white rounded-2xl font-black text-xs transition-all flex items-center gap-2 mx-auto shadow-sm"
+                              >
+                                <Lock size={16}/> تعديل إعدادات الربط
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-6">
+                            <div className="flex items-center justify-between border-b pb-6">
+                                <div className="flex items-center gap-4">
+                                    <div className="w-12 h-12 bg-amber-50 text-amber-600 rounded-xl flex items-center justify-center shadow-sm"><Settings2 size={24}/></div>
+                                    <div>
+                                        <h3 className="font-black text-lg text-gray-800">تعديل إعدادات Firebase</h3>
+                                        <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest mt-1">Advanced Connection Setup</p>
+                                    </div>
+                                </div>
+                                <button onClick={() => setIsEditCloudMode(false)} className="p-2 text-gray-400 hover:text-red-500 transition-colors"><X size={20}/></button>
+                            </div>
+                            
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <CloudInput label="API Key" value={fbConfig.apiKey} onChange={v => setFbConfig({...fbConfig, apiKey: v})} />
+                                <CloudInput label="Database URL" value={fbConfig.databaseURL} onChange={v => setFbConfig({...fbConfig, databaseURL: v})} />
+                                <CloudInput label="Project ID" value={fbConfig.projectId} onChange={v => setFbConfig({...fbConfig, projectId: v})} />
+                                <CloudInput label="Auth Domain" value={fbConfig.authDomain} onChange={v => setFbConfig({...fbConfig, authDomain: v})} />
+                                <CloudInput label="Storage Bucket" value={fbConfig.storageBucket} onChange={v => setFbConfig({...fbConfig, storageBucket: v})} />
+                                <CloudInput label="App ID" value={fbConfig.appId} onChange={v => setFbConfig({...fbConfig, appId: v})} />
+                            </div>
+
+                            <div className="pt-6 flex gap-3">
+                                <button 
+                                    onClick={() => setIsEditCloudMode(false)}
+                                    className="flex-1 py-5 bg-gray-50 text-gray-400 font-black rounded-2xl hover:bg-gray-100 transition-all border"
+                                >
+                                    إلغاء
+                                </button>
+                                <button 
+                                    onClick={() => {
+                                        onSaveFirebaseConfig(fbConfig);
+                                        alert('تم حفظ إعدادات السحابة بنجاح! سيتم إعادة تحميل الاتصال.');
+                                        setIsEditCloudMode(false);
+                                    }}
+                                    className="flex-[2] bg-[#2e52a1] text-white py-5 rounded-2xl font-black shadow-xl shadow-blue-500/20 flex items-center justify-center gap-2 active:scale-95 transition-all"
+                                >
+                                    <Save size={20}/> حفظ وتحديث الاتصال
+                                </button>
+                            </div>
+                          </div>
+                        )}
                     </div>
-                    
-                    <p className="mb-2 text-sm text-gray-600 font-semibold">يجب أن يكون التنسيق كالتالي (JSON):</p>
-                    <textarea 
-                        className="w-full h-48 border rounded p-4 font-mono text-xs text-left mb-4 bg-slate-900 text-green-400" 
-                        dir="ltr"
-                        placeholder={`{
-  "apiKey": "AIzaSy...",
-  "authDomain": "elsharhan-14e0a.firebaseapp.com",
-  "databaseURL": "https://elsharhan-14e0a-default-rtdb.firebaseio.com",
-  "projectId": "elsharhan-14e0a",
-  "storageBucket": "...",
-  "messagingSenderId": "...",
-  "appId": "..."
-}`}
-                        value={firebaseJson}
-                        onChange={e => setFirebaseJson(e.target.value)}
-                    ></textarea>
-                    <button type="button" onClick={saveCloudConfig} className="w-full bg-indigo-600 text-white py-2 rounded font-bold hover:bg-indigo-700 transition">
-                        حفظ الإعدادات والاتصال
-                    </button>
                 </div>
             )}
         </div>
@@ -564,3 +370,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     </div>
   );
 };
+
+const TabButton: React.FC<{ active: boolean; onClick: () => void; icon: React.ReactNode; label: string }> = ({ active, onClick, icon, label }) => (
+  <button onClick={onClick} className={`flex items-center gap-2 px-6 py-4 font-bold text-sm transition-all border-b-2 ${active ? 'text-blue-600 border-blue-600 bg-blue-50/50' : 'text-gray-400 border-transparent hover:text-gray-600 hover:bg-gray-50'}`}>
+    {icon} {label}
+  </button>
+);
+
+const CloudInput: React.FC<{ label: string; value: string; onChange: (v: string) => void }> = ({ label, value, onChange }) => (
+    <div className="space-y-1">
+        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-2">{label}</label>
+        <input 
+            type="text" 
+            value={value} 
+            onChange={e => onChange(e.target.value)} 
+            className="w-full bg-gray-50 border border-gray-200 p-3 rounded-xl font-mono text-xs outline-none focus:bg-white focus:border-blue-500 transition-all shadow-sm"
+            placeholder={`Enter ${label}...`}
+        />
+    </div>
+);
