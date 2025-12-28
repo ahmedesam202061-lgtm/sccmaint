@@ -1,24 +1,23 @@
-
-
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig(({ mode }) => {
-  // تحميل متغيرات البيئة من النظام أو ملف .env
-  // Fix: Cast process to any to resolve "Property 'cwd' does not exist on type 'Process'" error in Node.js environment
+  // تحميل متغيرات البيئة. استخدام (process as any) لحل مشكلة Typescript في بيئة Node
   const env = loadEnv(mode, (process as any).cwd(), '');
   
   return {
     plugins: [react()],
     define: {
-      // ضمان توفر API_KEY في الكود البرمجي للمتصفح
+      // حقن متغير البيئة ليصبح متاحاً في المتصفح عبر process.env.API_KEY
       'process.env.API_KEY': JSON.stringify(env.API_KEY)
+    },
+    server: {
+      port: 3000
     },
     build: {
       outDir: 'dist',
       sourcemap: false,
-      // تحسين معالجة الأخطاء أثناء البناء
-      chunkSizeWarningLimit: 1600,
+      chunkSizeWarningLimit: 2000
     }
   };
 });
