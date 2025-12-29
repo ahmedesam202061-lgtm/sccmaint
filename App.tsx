@@ -7,14 +7,12 @@ import { SettingsModal } from './components/SettingsModal';
 import { ActivityLogModal } from './components/ActivityLogModal'; 
 import { ConfirmationModal } from './components/ConfirmationModal';
 import { initFirebase, subscribeToData, syncData, initPresence, monitorConnection, pushActivityLog, pushMaintenanceLog, pushDailyWorkLog, deleteMaintenanceLogFromCloud, deleteDailyWorkLogFromCloud } from './services/firebaseService';
-import { askGemini, generateDashboardSummary } from './services/geminiService';
 import { 
   LayoutDashboard, Truck, LogOut, Settings as SettingsIcon, 
   Search, X, ChevronDown, ChevronUp, Trash2, Power, User as UserIcon, 
   Wrench, AlertCircle, Smartphone, Menu, History, 
-  Briefcase, FileSpreadsheet, Sparkles, Send, Bot, BrainCircuit, 
-  Calculator, CheckCircle2, HardHat, TrendingUp, RefreshCcw, 
-  Hammer, Info, Cloud, Gauge, ArrowLeftRight, Download, Edit2, Save, Coins, Filter, Layers, Radio, Cpu
+  Briefcase, FileSpreadsheet, Calculator, CheckCircle2, HardHat, TrendingUp, RefreshCcw, 
+  Hammer, Info, Cloud, Gauge, Download, Edit2, Save, Coins, Filter, Layers, Radio
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 
@@ -62,13 +60,6 @@ const App: React.FC = () => {
   const [statusComment, setStatusComment] = useState('');
   const [statusCost, setStatusCost] = useState<string>('');
   const [reporterName, setReporterName] = useState('');
-  const [aiSummary, setAiSummary] = useState('');
-
-  // --- AI Chat ---
-  const [isChatOpen, setIsChatOpen] = useState(false);
-  const [chatMessages, setChatMessages] = useState<{role: 'user' | 'bot', text: string}[]>([]);
-  const [chatInput, setChatInput] = useState('');
-  const chatEndRef = useRef<HTMLDivElement>(null);
 
   // --- Initialize ---
   useEffect(() => {
@@ -97,15 +88,8 @@ const App: React.FC = () => {
   useEffect(() => {
     if (currentUser && isDataLoaded) {
         initPresence(currentUser.id, setOnlineUserIds);
-        generateDashboardSummary(data).then(setAiSummary);
     }
-  }, [currentUser, isDataLoaded, data]);
-
-  useEffect(() => {
-    if (isChatOpen) {
-      chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }
-  }, [chatMessages, isChatOpen]);
+  }, [currentUser, isDataLoaded]);
 
   const executeSync = useCallback(async (dataToSync: AppData) => {
     if (!isOnline) return;
@@ -363,20 +347,6 @@ const App: React.FC = () => {
     XLSX.writeFile(wb, `SCC_Maintenance_${team.vehicleId}.xlsx`);
   };
 
-  const handleChat = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!chatInput.trim()) return;
-    const userMsg = chatInput;
-    setChatInput('');
-    setChatMessages(prev => [...prev, { role: 'user', text: userMsg }]);
-    try {
-      const response = await askGemini(userMsg, data);
-      setChatMessages(prev => [...prev, { role: 'bot', text: response }]);
-    } catch (err) {
-      setChatMessages(prev => [...prev, { role: 'bot', text: 'حدث خطأ في الاتصال بالمساعد.' }]);
-    }
-  };
-
   if (!isDataLoaded) return <div className="h-screen flex flex-col items-center justify-center bg-[#0F172A] text-white font-black animate-pulse"><Truck size={60} className="mb-4 text-[#2e52a1]"/> جاري تحضير النظام...</div>;
   if (!currentUser) return <LoginScreen users={data.users} onLogin={(u, rem) => { setCurrentUser(u); if(rem) localStorage.setItem('maintenance_app_session', JSON.stringify(u)); }} onRegisterAdmin={(u) => { const nd = {...data, users: [u]}; setData(nd); setCurrentUser(u); executeSync(nd); }} onUpdatePassword={(id, pass) => { const nd = {...data, users: data.users.map(u=>u.id===id?{...u,password:pass}:u)}; setData(nd); executeSync(nd); }} />;
 
@@ -507,54 +477,7 @@ const App: React.FC = () => {
         </div>
 
         <div className="flex-1 overflow-y-auto p-8 space-y-8 custom-scrollbar pb-32">
-            {/* Enhanced AI Summary Widget with Animated Mesh Gradient */}
-            {aiSummary && (
-                <div className="relative group">
-                  {/* Decorative Animated Glows */}
-                  <div className="absolute -inset-1 bg-gradient-to-r from-blue-600 via-indigo-500 to-purple-600 rounded-[3rem] blur opacity-25 group-hover:opacity-40 transition duration-1000 group-hover:duration-200"></div>
-                  
-                  <div className="relative rounded-[2.9rem] overflow-hidden bg-[#0F172A] shadow-2xl">
-                    {/* Animated Mesh Gradient Layer */}
-                    <div className="absolute inset-0 opacity-40 pointer-events-none">
-                        <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-blue-600 rounded-full blur-[100px] animate-blob"></div>
-                        <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-purple-600 rounded-full blur-[100px] animate-blob animation-delay-2000"></div>
-                        <div className="absolute top-[20%] right-[20%] w-[40%] h-[40%] bg-indigo-500 rounded-full blur-[120px] animate-blob animation-delay-4000"></div>
-                        <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-20 brightness-150"></div>
-                        <div className="absolute inset-0 bg-grid-white/[0.02] bg-[size:40px_40px]"></div>
-                    </div>
-
-                    <div className="relative p-8 md:p-10 flex flex-col md:flex-row items-center gap-10 backdrop-blur-xl border border-white/10">
-                        <div className="shrink-0 w-24 h-24 bg-white/5 backdrop-blur-2xl border border-white/20 rounded-[2.2rem] flex items-center justify-center shadow-2xl relative overflow-hidden group/icon">
-                            <div className="absolute inset-0 bg-gradient-to-tr from-blue-500/20 to-purple-500/20 opacity-0 group-hover/icon:opacity-100 transition-opacity"></div>
-                            <Bot size={48} className="text-blue-400 animate-pulse relative z-10" />
-                        </div>
-                        
-                        <div className="flex-1 text-center md:text-right relative">
-                            <div className="flex items-center gap-4 mb-4 justify-center md:justify-start">
-                                <div className="p-1.5 bg-blue-500/10 rounded-lg">
-                                  <Cpu size={16} className="text-blue-400" />
-                                </div>
-                                <span className="text-[12px] font-black text-blue-300 uppercase tracking-[0.4em]">الرؤية التحليلية الذكية</span>
-                                <div className="h-px w-32 bg-gradient-to-r from-blue-500/30 to-transparent hidden md:block"></div>
-                            </div>
-                            <p className="text-xl font-bold text-white/95 leading-relaxed drop-shadow-lg">
-                                {aiSummary}
-                            </p>
-                        </div>
-
-                        <div className="flex flex-col gap-3">
-                          <button 
-                            onClick={() => generateDashboardSummary(data).then(setAiSummary)} 
-                            className="p-5 bg-white/5 hover:bg-white/10 text-blue-400 hover:text-white rounded-[1.8rem] transition-all border border-white/10 active:scale-90 shadow-xl group/refresh"
-                          >
-                            <RefreshCcw size={24} className="group-hover/refresh:rotate-180 transition-transform duration-700"/>
-                          </button>
-                        </div>
-                    </div>
-                  </div>
-                </div>
-            )}
-
+            
             {/* Metrics */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-5">
                 <StatCard label="كل الفرق" value={metrics.displayCount} icon={<Truck size={24}/>} color="blue" onClick={() => {setFilterStatus('all'); setFilterDept('all'); setSearchTerm('');}} />
@@ -694,18 +617,6 @@ const App: React.FC = () => {
             </div>
         </div>
 
-        {/* Floating Chat */}
-        <div className="fixed bottom-8 left-8 z-[100] flex flex-col items-end gap-4">
-            {isChatOpen && (
-                <div className="w-80 md:w-96 h-[500px] bg-white rounded-[2.5rem] shadow-2xl border-4 border-slate-100 flex flex-col overflow-hidden animate-in slide-in-from-bottom-10 duration-500">
-                    <div className="p-6 bg-[#0F172A] text-white flex justify-between items-center"><div className="flex items-center gap-3"><div className="p-2 bg-[#2e52a1] rounded-xl"><Bot size={20}/></div><h3 className="font-black text-sm">المساعد الذكي</h3></div><button onClick={() => setIsChatOpen(false)} className="p-2 hover:bg-white/10 rounded-lg"><X size={20}/></button></div>
-                    <div className="flex-1 overflow-y-auto p-6 space-y-4 custom-scrollbar bg-slate-50/50">{chatMessages.length === 0 && <div className="text-center py-20 opacity-20"><BrainCircuit size={60} className="mx-auto mb-4"/><p className="font-black text-sm">كيف يمكنني مساعدتك؟</p></div>}{chatMessages.map((m, i) => (<div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'} animate-in fade-in zoom-in-95`}><div className={`max-w-[85%] p-4 rounded-3xl font-bold text-xs shadow-sm ${m.role === 'user' ? 'bg-[#2e52a1] text-white rounded-bl-none' : 'bg-white border text-slate-700 rounded-br-none'}`}>{m.text}</div></div>))}<div ref={chatEndRef} /></div>
-                    <form onSubmit={handleChat} className="p-6 bg-white border-t flex gap-2"><input type="text" value={chatInput} onChange={e => setChatInput(e.target.value)} placeholder="اسأل..." className="flex-1 bg-slate-100 border-2 border-transparent focus:border-[#2e52a1] p-4 rounded-2xl font-black text-xs outline-none transition-all" /><button type="submit" className="bg-[#2e52a1] text-white p-4 rounded-2xl shadow-xl shadow-blue-500/20"><Send size={20}/></button></form>
-                </div>
-            )}
-            <button onClick={() => setIsChatOpen(!isChatOpen)} className="w-16 h-16 bg-[#0F172A] text-white rounded-3xl flex items-center justify-center shadow-2xl hover:scale-110 active:scale-95 transition-all group border-4 border-white"><Sparkles size={28} className="group-hover:animate-spin-slow text-[#2e52a1]"/></button>
-        </div>
-        
         {/* Modals Logic */}
         <ConfirmationModal 
             isOpen={confirmDelete.isOpen} 
