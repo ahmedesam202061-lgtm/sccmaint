@@ -43,7 +43,7 @@ export const subscribeToData = (callback: (data: AppData) => void) => {
         const { presence, logs, maintenanceLogs, workItems, dailyWorkLogs, ...rest } = data; 
         callback({
             ...rest,
-            logs: logsArray.slice(-200), // الاحتفاظ بآخر 200 سجل فقط للأداء
+            logs: logsArray.slice(-200),
             maintenanceLogs: mLogsArray,
             workItems: workItemsArray,
             dailyWorkLogs: dailyWorkLogsArray
@@ -124,6 +124,8 @@ export const syncData = async (data: AppData): Promise<void> => {
     updates['/users'] = data.users || [];
     updates['/departments'] = data.departments || [];
     updates['/workItems'] = data.workItems || [];
+    updates['/dailyWorkLogs'] = data.dailyWorkLogs || [];
+    updates['/maintenanceLogs'] = data.maintenanceLogs || [];
     await update(ref(db), updates);
   } catch (error) {
     console.error("Sync Error:", error);

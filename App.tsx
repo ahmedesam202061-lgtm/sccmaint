@@ -99,7 +99,7 @@ const App: React.FC = () => {
         initPresence(currentUser.id, setOnlineUserIds);
         generateDashboardSummary(data).then(setAiSummary);
     }
-  }, [currentUser, isDataLoaded]);
+  }, [currentUser, isDataLoaded, data]);
 
   useEffect(() => {
     if (isChatOpen) {
@@ -228,7 +228,9 @@ const App: React.FC = () => {
     };
 
     const updatedTeams = data.teams.map(t => t.id === team.id ? { ...t, status: newStatus, lastStatusComment: statusComment } : t);
-    const newData = { ...data, teams: updatedTeams };
+    const updatedMaintenanceLogs = [...(data.maintenanceLogs || []), mLog];
+    
+    const newData = { ...data, teams: updatedTeams, maintenanceLogs: updatedMaintenanceLogs };
     
     setData(newData);
     await executeSync(newData);
@@ -243,6 +245,7 @@ const App: React.FC = () => {
     const updatedLogs = (data.maintenanceLogs as MaintenanceLog[] || []).filter(l => l.id !== logId);
     const newData = { ...data, maintenanceLogs: updatedLogs };
     setData(newData);
+    await executeSync(newData);
     if (isOnline) await deleteMaintenanceLogFromCloud(logId);
     logActivity('حذف سجل صيانة', `تم حذف سجل صيانة للمركبة`);
   };
@@ -270,7 +273,7 @@ const App: React.FC = () => {
   };
 
   const handleUpdateWorkQuantity = async (entryId: string, newQty: number) => {
-    const updatedLogs = data.dailyWorkLogs.map(log => {
+    const updatedLogs = (data.dailyWorkLogs || []).map(log => {
       if (log.id === entryId) {
         return {
           ...log,
@@ -289,11 +292,11 @@ const App: React.FC = () => {
 
   const handleDeleteWorkEntry = async (entryId: string) => {
     if (!window.confirm('هل أنت متأكد من حذف هذا البند من السجل؟')) return;
-    const updatedLogs = data.dailyWorkLogs.filter(log => log.id !== entryId);
+    const updatedLogs = (data.dailyWorkLogs || []).filter(log => log.id !== entryId);
     const newData = { ...data, dailyWorkLogs: updatedLogs };
     setData(newData);
-    if (isOnline) await deleteDailyWorkLogFromCloud(entryId);
     await executeSync(newData);
+    if (isOnline) await deleteDailyWorkLogFromCloud(entryId);
     logActivity('حذف إنتاجية', `حذف بند من سجل إنتاجية المركبة`);
   };
 
@@ -592,7 +595,11 @@ const App: React.FC = () => {
                                                     <div className={`w-14 h-14 rounded-2xl flex items-center justify-center text-white shadow-lg transform transition-transform group-hover:rotate-6 ${isInactive ? 'bg-red-500' : isRented ? 'bg-orange-500' : 'bg-[#2e52a1]'}`}><Truck size={28}/></div>
                                                     <div>
                                                         <h3 className="font-black text-2xl text-slate-800 tracking-tight">{team.vehicleId}</h3>
-                                                        <div className="flex items-center gap-2 mt-1.5"><span className="text-[10px] bg-slate-900 text-white px-2.5 py-0.5 rounded-lg font-black">{team.vehicleCode}</span><span className={`text-[10px] px-2.5 py-0.5 rounded-lg font-black ${isInactive ? 'bg-red-200 text-red-700' : isRented ? 'bg-orange-200 text-orange-700' : 'bg-blue-100 text-[#2e52a1]'}`}>{team.department}</span></div>
+                                                        <div className="flex items-center gap-2 mt-1.5">
+                                                            <span className="text-[10px] bg-slate-900 text-white px-2.5 py-0.5 rounded-lg font-black">{team.vehicleCode}</span>
+                                                            <span className={`text-[10px] px-2.5 py-0.5 rounded-lg font-black ${isInactive ? 'bg-red-200 text-red-700' : isRented ? 'bg-orange-200 text-orange-700' : 'bg-blue-100 text-[#2e52a1]'}`}>{team.department}</span>
+                                                            <span className="text-[10px] bg-slate-100 text-slate-600 px-2.5 py-0.5 rounded-lg font-black border border-slate-200">{team.vehicleModel}</span>
+                                                        </div>
                                                     </div>
                                                 </div>
                                                 <div className="text-left"><p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">الإنتاجية</p><p className={`text-xl font-black ${isInactive ? 'text-red-600' : isRented ? 'text-orange-600' : 'text-[#2e52a1]'}`}>{stats} <span className="text-[10px] text-slate-400">ر.س</span></p></div>
@@ -873,7 +880,7 @@ const App: React.FC = () => {
                     <div className="p-8 bg-[#2e52a1] text-white flex justify-between items-center"><div className="flex items-center gap-5"><div className="bg-white/20 p-4 rounded-[1.5rem]"><Calculator size={32}/></div><div><h3 className="font-black text-2xl">تسجيل عمل يومي</h3><p className="text-[10px] font-bold opacity-80 mt-0.5 uppercase tracking-widest">مركبة: {workPrompt.team?.vehicleId}</p></div></div><button onClick={() => setWorkPrompt({ isOpen: false, team: null })} className="p-2 hover:bg-white/10 rounded-xl"><X size={24}/></button></div>
                     <div className="p-8 space-y-6">
                         <div className="space-y-2"><label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">البحث عن بند عمل</label><input type="text" value={workSearch} onChange={e=>setWorkSearch(e.target.value)} placeholder="رقم البند أو الوصف..." className="w-full bg-slate-50 border-2 border-transparent p-4 rounded-2xl font-black text-sm outline-none focus:bg-white focus:border-[#2e52a1]" /><div className="max-h-40 overflow-y-auto space-y-2 mt-2 custom-scrollbar">{(data.workItems || []).filter(i => i.itemNumber.includes(workSearch) || i.description.includes(workSearch)).map(item => (<button key={item.id} onClick={() => setSelectedWorkItem(item)} className={`w-full text-right p-4 rounded-2xl border-2 transition-all flex justify-between items-center ${selectedWorkItem?.id === item.id ? 'bg-blue-50 border-[#2e52a1]' : 'bg-white border-transparent hover:bg-slate-50'}`}><div className="flex items-center gap-3"><span className="bg-slate-900 text-white px-2 py-0.5 rounded text-[10px] font-black">{item.itemNumber}</span><span className="font-bold text-xs">{item.description}</span></div><span className="font-black text-[#2e52a1] text-xs">{item.price} ر.س</span></button>))}</div></div>
-                        {selectedWorkItem && <div className="grid grid-cols-2 gap-6 pt-4 border-t animate-in slide-in-from-top-2"><div className="space-y-2"><label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">الكمية</label><input type="number" value={workQuantity} onChange={e=>setWorkQuantity(Number(e.target.value))} className="w-full bg-slate-50 border-2 border-transparent p-4 rounded-2xl font-black outline-none focus:bg-white focus:border-[#2e52a1] text-center" /></div><div className="space-y-2"><label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">الكمية</label><div className="w-full bg-emerald-50 text-emerald-700 p-4 rounded-2xl font-black text-center text-lg border-2 border-emerald-100">{workQuantity * selectedWorkItem.price} ر.س</div></div></div>}
+                        {selectedWorkItem && <div className="grid grid-cols-2 gap-6 pt-4 border-t animate-in slide-in-from-top-2"><div className="space-y-2"><label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">الكمية</label><input type="number" value={workQuantity} onChange={e=>setWorkQuantity(Number(e.target.value))} className="w-full bg-slate-50 border-2 border-transparent p-4 rounded-2xl font-black outline-none focus:bg-white focus:border-[#2e52a1] text-center" /></div><div className="space-y-2"><label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">الإجمالي</label><div className="w-full bg-emerald-50 text-emerald-700 p-4 rounded-2xl font-black text-center text-lg border-2 border-emerald-100">{workQuantity * selectedWorkItem.price} ر.س</div></div></div>}
                     </div>
                     <div className="p-8 border-t bg-white flex gap-4"><button onClick={() => setWorkPrompt({ isOpen: false, team: null })} className="flex-1 py-5 bg-slate-100 text-slate-400 font-black rounded-2xl">إلغاء</button><button onClick={handleAddDailyWork} disabled={!selectedWorkItem} className="flex-1 py-5 bg-[#2e52a1] text-white font-black rounded-2xl shadow-xl disabled:opacity-50">تأكيد الإدخال</button></div>
                 </div>
