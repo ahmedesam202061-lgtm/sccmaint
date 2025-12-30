@@ -58,32 +58,23 @@ const App: React.FC = () => {
   const [workQuantity, setWorkQuantity] = useState<number>(1);
 
   useEffect(() => {
+    // محاولة استعادة الجلسة
     const savedSession = localStorage.getItem('maintenance_app_session');
     if (savedSession) {
         try { setCurrentUser(JSON.parse(savedSession)); } catch (e) {}
     }
+
     if (initFirebase()) {
-      subscribeToData((cloudData) => {
-        if (cloudData) {
-            setData(prev => ({
-                ...cloudData,
-                teams: (cloudData.teams || []).map(t => ({
-                  ...t,
-                  drivers: t.drivers || [],
-                  technicians: t.technicians || [],
-                  tools: t.tools || [],
-                  mobiles: t.mobiles || []
-                })),
-                users: cloudData.users || [],
-                departments: cloudData.departments || prev.departments,
-                workItems: cloudData.workItems || [],
-                dailyWorkLogs: cloudData.dailyWorkLogs || [],
-                maintenanceLogs: cloudData.maintenanceLogs || []
-            }));
-        }
+      const unsubscribe = subscribeToData((cloudData) => {
+        // تحديث البيانات ووضع علامة "اكتمل التحميل"
+        setData(cloudData);
         setIsDataLoaded(true);
       });
       monitorConnection(setIsOnline);
+      return () => unsubscribe();
+    } else {
+      // في حال فشل تهيئة Firebase تماماً
+      setIsDataLoaded(true);
     }
   }, []);
 
@@ -273,19 +264,19 @@ const App: React.FC = () => {
                              (t.vehicleModel || '').toLowerCase().includes(search);
       
       // البحث في بيانات السائقين (الاسم والإقامة)
-      const matchesDrivers = t.drivers.some(d => 
+      const matchesDrivers = (t.drivers || []).some(d => 
         d.name.toLowerCase().includes(search) || 
         d.iqama.includes(search)
       );
 
       // البحث في بيانات الفنيين (الاسم والإقامة)
-      const matchesTechs = t.technicians.some(tech => 
+      const matchesTechs = (t.technicians || []).some(tech => 
         tech.name.toLowerCase().includes(search) || 
         tech.iqama.includes(search)
       );
 
       // البحث في بيانات العهد (السيريال، وسيريال الشريحة، والنوع)
-      const matchesAssets = t.mobiles.some(mob => 
+      const matchesAssets = (t.mobiles || []).some(mob => 
         (mob.serial || '').toLowerCase().includes(search) || 
         (mob.simSerial || '').toLowerCase().includes(search) ||
         (mob.type || '').toLowerCase().includes(search) ||
@@ -303,7 +294,7 @@ const App: React.FC = () => {
       if (dashboardFilter === 'inactive') matchesDashboard = t.status === TeamStatus.INACTIVE;
       if (dashboardFilter === 'rented') matchesDashboard = t.isRented;
       if (dashboardFilter === 'productivity') {
-          const hasWork = data.dailyWorkLogs.some(log => log.teamId === t.id);
+          const hasWork = (data.dailyWorkLogs || []).some(log => log.teamId === t.id);
           matchesDashboard = hasWork;
       }
       if (dashboardFilter === 'drivers') matchesDashboard = (t.drivers?.length || 0) > 0;
@@ -315,18 +306,18 @@ const App: React.FC = () => {
 
   const totalFilteredWorkCost = useMemo(() => {
     const filteredTeamIds = new Set(filteredTeams.map(t => t.id));
-    return data.dailyWorkLogs
+    return (data.dailyWorkLogs || [])
       .filter(log => filteredTeamIds.has(log.teamId))
       .reduce((sum, log) => sum + log.totalCost, 0);
   }, [filteredTeams, data.dailyWorkLogs]);
 
   const onlineUsers = useMemo(() => {
-    return data.users.filter(u => onlineUserIds.includes(u.id));
+    return (data.users || []).filter(u => onlineUserIds.includes(u.id));
   }, [data.users, onlineUserIds]);
 
   const groupedTeams = useMemo(() => {
     const groups: { [key: string]: Team[] } = {};
-    const visibleDepts = filterDept === 'all' ? data.departments : [filterDept];
+    const visibleDepts = filterDept === 'all' ? (data.departments || []) : [filterDept];
     visibleDepts.forEach(dept => {
       const teamsInDept = filteredTeams.filter(t => t.department === dept);
       if (teamsInDept.length > 0) groups[dept] = teamsInDept;
@@ -335,7 +326,8 @@ const App: React.FC = () => {
   }, [filteredTeams, data.departments, filterDept]);
 
   if (!isDataLoaded) return <div className="h-screen flex flex-col items-center justify-center bg-[#0F172A] text-white font-black animate-pulse"><Truck size={60} className="mb-4 text-[#2e52a1]"/> جاري تحضير النظام...</div>;
-  if (!currentUser) return <LoginScreen users={data.users} onLogin={(u, rem) => { setCurrentUser(u); if(rem) localStorage.setItem('maintenance_app_session', JSON.stringify(u)); }} onRegisterAdmin={(u) => { const nd = {...data, users: [u]}; setData(nd); setCurrentUser(u); executeSync(nd); }} onUpdatePassword={(id, pass) => { const nd = {...data, users: data.users.map(u=>u.id===id?{...u,password:pass}:u)}; setData(nd); executeSync(nd); }} />;
+  
+  if (!currentUser) return <LoginScreen users={data.users || []} onLogin={(u, rem) => { setCurrentUser(u); if(rem) localStorage.setItem('maintenance_app_session', JSON.stringify(u)); }} onRegisterAdmin={(u) => { const nd = {...data, users: [u]}; setData(nd); setCurrentUser(u); executeSync(nd); }} onUpdatePassword={(id, pass) => { const nd = {...data, users: (data.users || []).map(u=>u.id===id?{...u,password:pass}:u)}; setData(nd); executeSync(nd); }} />;
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col md:flex-row font-sans text-slate-900 selection:bg-blue-100" dir="rtl">
@@ -417,7 +409,7 @@ const App: React.FC = () => {
         <div className="bg-white px-8 py-3 border-b flex items-center gap-4 overflow-hidden z-30">
           <div className="flex-1 overflow-x-auto no-scrollbar flex items-center gap-2 py-1">
               <button onClick={() => setFilterDept('all')} className={`px-6 py-2 rounded-full text-xs font-black transition-all whitespace-nowrap border-2 ${filterDept === 'all' ? 'bg-[#2e52a1] text-white border-[#2e52a1] shadow-lg shadow-blue-500/30' : 'bg-slate-50 text-slate-500 border-transparent hover:border-slate-200'}`}>الكل</button>
-              {data.departments.map(d => (<button key={d} onClick={() => setFilterDept(d)} className={`px-6 py-2 rounded-full text-xs font-black transition-all whitespace-nowrap border-2 ${filterDept === d ? 'bg-[#2e52a1] text-white border-[#2e52a1] shadow-lg shadow-blue-500/30' : 'bg-slate-50 text-slate-500 border-transparent hover:border-slate-200'}`}>{d}</button>))}
+              {(data.departments || []).map(d => (<button key={d} onClick={() => setFilterDept(d)} className={`px-6 py-2 rounded-full text-xs font-black transition-all whitespace-nowrap border-2 ${filterDept === d ? 'bg-[#2e52a1] text-white border-[#2e52a1] shadow-lg shadow-blue-500/30' : 'bg-slate-50 text-slate-500 border-transparent hover:border-slate-200'}`}>{d}</button>))}
           </div>
         </div>
 
@@ -459,7 +451,7 @@ const App: React.FC = () => {
                                       accentColor = "bg-indigo-600";
                                       textColor = "text-indigo-600";
                                     }
-                                    const stats = data.dailyWorkLogs.filter(l => l.teamId === team.id).reduce((acc, l) => acc + l.totalCost, 0);
+                                    const stats = (data.dailyWorkLogs || []).filter(l => l.teamId === team.id).reduce((acc, l) => acc + l.totalCost, 0);
                                     return (
                                         <div key={team.id} className={`group rounded-[2.5rem] border-2 transition-all duration-500 overflow-hidden flex flex-col hover:shadow-xl ${cardStyles}`}>
                                             <div className="p-8 flex justify-between items-start">
@@ -512,7 +504,7 @@ const App: React.FC = () => {
                             <button onClick={() => setWorkLogModal({ isOpen: false, team: null })}><X size={24}/></button>
                         </div>
                     </div>
-                    <div className="flex-1 overflow-y-auto p-8"><table className="w-full text-right"><thead className="border-b"><tr><th className="p-4">البند</th><th className="p-4">الوصف</th><th className="p-4">الكمية</th><th className="p-4">الإجمالي</th><th className="p-4">إجراء</th></tr></thead><tbody className="divide-y">{data.dailyWorkLogs.filter(l => l.teamId === workLogModal.team?.id).map(entry => (<tr key={entry.id} className="hover:bg-slate-50"><td className="p-4 font-black">#{entry.itemNumber}</td><td className="p-4">{entry.description}</td><td className="p-4 font-black">{entry.quantity}</td><td className="p-4 font-black text-emerald-600">{entry.totalCost} ر.س</td><td className="p-4"><button onClick={() => handleDeleteWorkEntry(entry.id)} className="text-red-400"><Trash2 size={18}/></button></td></tr>))}</tbody></table></div>
+                    <div className="flex-1 overflow-y-auto p-8"><table className="w-full text-right"><thead className="border-b"><tr><th className="p-4">البند</th><th className="p-4">الوصف</th><th className="p-4">الكمية</th><th className="p-4">الإجمالي</th><th className="p-4">إجراء</th></tr></thead><tbody className="divide-y">{(data.dailyWorkLogs || []).filter(l => l.teamId === workLogModal.team?.id).map(entry => (<tr key={entry.id} className="hover:bg-slate-50"><td className="p-4 font-black">#{entry.itemNumber}</td><td className="p-4">{entry.description}</td><td className="p-4 font-black">{entry.quantity}</td><td className="p-4 font-black text-emerald-600">{entry.totalCost} ر.س</td><td className="p-4"><button onClick={() => handleDeleteWorkEntry(entry.id)} className="text-red-400"><Trash2 size={18}/></button></td></tr>))}</tbody></table></div>
                 </div>
             </div>
         )}
@@ -527,7 +519,7 @@ const App: React.FC = () => {
                             <button onClick={() => setVehicleHistory({ isOpen: false, team: null })}><X size={24}/></button>
                         </div>
                     </div>
-                    <div className="flex-1 overflow-y-auto p-8 space-y-4">{data.maintenanceLogs.filter(l => l.teamId === vehicleHistory.team?.id).map(log => (<div key={log.id} className="bg-slate-50 p-6 rounded-[2rem] border flex justify-between items-start transition-all hover:bg-white hover:shadow-md"><div className="flex gap-4"><div className={`p-2 rounded-xl text-white h-fit ${log.type === 'stop' ? 'bg-red-500' : 'bg-emerald-500'}`}>{log.type === 'stop' ? <Power size={18}/> : <CheckCircle2 size={18}/>}</div><div><div className="flex items-center gap-3"><p className="font-black text-sm">{log.type === 'stop' ? 'إيقاف للصيانة' : 'إعادة تشغيل'}</p><span className="text-[10px] text-slate-400">{new Date(log.timestamp).toLocaleString('ar-SA')}</span></div><p className="text-[10px] text-slate-500 font-bold mt-1">المُبلغ: {log.reporter || 'غير محدد'} | التكلفة: {log.cost || 0} ر.س</p><p className="text-xs text-slate-600 mt-2 font-bold bg-white/50 p-3 rounded-xl border border-slate-100">{log.comment}</p></div></div><button onClick={() => handleDeleteMaintenanceLog(log.id)} className="text-red-200 hover:text-red-600 transition-colors"><Trash2 size={16}/></button></div>))}</div>
+                    <div className="flex-1 overflow-y-auto p-8 space-y-4">{(data.maintenanceLogs || []).filter(l => l.teamId === vehicleHistory.team?.id).map(log => (<div key={log.id} className="bg-slate-50 p-6 rounded-[2rem] border flex justify-between items-start transition-all hover:bg-white hover:shadow-md"><div className="flex gap-4"><div className={`p-2 rounded-xl text-white h-fit ${log.type === 'stop' ? 'bg-red-500' : 'bg-emerald-500'}`}>{log.type === 'stop' ? <Power size={18}/> : <CheckCircle2 size={18}/>}</div><div><div className="flex items-center gap-3"><p className="font-black text-sm">{log.type === 'stop' ? 'إيقاف للصيانة' : 'إعادة تشغيل'}</p><span className="text-[10px] text-slate-400">{new Date(log.timestamp).toLocaleString('ar-SA')}</span></div><p className="text-[10px] text-slate-500 font-bold mt-1">المُبلغ: {log.reporter || 'غير محدد'} | التكلفة: {log.cost || 0} ر.س</p><p className="text-xs text-slate-600 mt-2 font-bold bg-white/50 p-3 rounded-xl border border-slate-100">{log.comment}</p></div></div><button onClick={() => handleDeleteMaintenanceLog(log.id)} className="text-red-200 hover:text-red-600 transition-colors"><Trash2 size={16}/></button></div>))}</div>
                 </div>
             </div>
         )}
@@ -574,7 +566,7 @@ const App: React.FC = () => {
                             <input type="text" value={workSearch} onChange={e=>setWorkSearch(e.target.value)} placeholder="ابحث برقم البند أو الوصف..." className="w-full bg-slate-50 border-2 border-slate-100 p-4 rounded-2xl font-black outline-none focus:border-blue-500" />
                         </div>
                         <div className="max-h-40 overflow-y-auto space-y-2 mt-2 custom-scrollbar">
-                            {data.workItems.filter(i => (i.itemNumber || '').includes(workSearch) || (i.description || '').includes(workSearch)).map(item => (
+                            {(data.workItems || []).filter(i => (i.itemNumber || '').includes(workSearch) || (i.description || '').includes(workSearch)).map(item => (
                                 <button key={item.id} onClick={() => setSelectedWorkItem(item)} className={`w-full text-right p-4 rounded-2xl border-2 transition-all flex justify-between items-center ${selectedWorkItem?.id === item.id ? 'bg-blue-50 border-[#2e52a1]' : 'bg-white border-transparent hover:bg-slate-50'}`}>
                                     <div className="flex items-center gap-3"><span className="bg-slate-900 text-white px-2 py-0.5 rounded text-[10px] font-black">{item.itemNumber}</span><span className="font-bold text-xs">{item.description}</span></div>
                                     <span className="font-black text-[#2e52a1] text-xs">{item.price} ر.س</span>
@@ -603,8 +595,8 @@ const App: React.FC = () => {
         )}
       </main>
 
-      <TeamModal isOpen={isTeamModalOpen} allTeams={data.teams} onClose={() => setIsTeamModalOpen(false)} onSave={(t) => { const newData = { ...data, teams: data.teams.find(tm=>tm.id===t.id) ? data.teams.map(tm=>tm.id===t.id?t:tm) : [...data.teams, t] }; setData(newData); executeSync(newData); }} departments={data.departments} initialData={editingTeam} />
-      <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} users={data.users} departments={data.departments} workItems={data.workItems} currentUser={currentUser!} onAddUser={u => {const nd = {...data, users: [...data.users, u]}; setData(nd); executeSync(nd);}} onDeleteUser={id => {const nd = {...data, users: data.users.filter(u=>u.id!==id)}; setData(nd); executeSync(nd);}} onUpdateDepts={depts => {const nd = {...data, departments: depts}; setData(nd); executeSync(nd);}} onRenameDept={(o, n) => { const nd = {...data, departments: data.departments.map(d=>d===o?n:d)}; setData(nd); executeSync(nd); }} onUpdateWorkItems={items => {const nd = {...data, workItems: items}; setData(nd); executeSync(nd);}} onImportData={nd => {setData(nd); executeSync(nd);}} onClearAllTeams={() => { if(window.confirm('سيتم حذف كافة الفرق والسيارات! هل أنت متأكد؟')) { const nd = {...data, teams: []}; setData(nd); executeSync(nd); } }} currentData={data} onSaveFirebaseConfig={() => {}} onResetPassword={id => {const nd = {...data, users: data.users.map(u=>u.id===id?{...u,password:''}:u)}; setData(nd); executeSync(nd);}} />
+      <TeamModal isOpen={isTeamModalOpen} allTeams={data.teams || []} onClose={() => setIsTeamModalOpen(false)} onSave={(t) => { const newData = { ...data, teams: (data.teams || []).find(tm=>tm.id===t.id) ? data.teams.map(tm=>tm.id===t.id?t:tm) : [...(data.teams || []), t] }; setData(newData); executeSync(newData); }} departments={data.departments || []} initialData={editingTeam} />
+      <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} users={data.users || []} departments={data.departments || []} workItems={data.workItems || []} currentUser={currentUser!} onAddUser={u => {const nd = {...data, users: [...(data.users || []), u]}; setData(nd); executeSync(nd);}} onDeleteUser={id => {const nd = {...data, users: (data.users || []).filter(u=>u.id!==id)}; setData(nd); executeSync(nd);}} onUpdateDepts={depts => {const nd = {...data, departments: depts}; setData(nd); executeSync(nd);}} onRenameDept={(o, n) => { const nd = {...data, departments: (data.departments || []).map(d=>d===o?n:d)}; setData(nd); executeSync(nd); }} onUpdateWorkItems={items => {const nd = {...data, workItems: items}; setData(nd); executeSync(nd);}} onImportData={nd => {setData(nd); executeSync(nd);}} onClearAllTeams={() => { if(window.confirm('سيتم حذف كافة الفرق والسيارات! هل أنت متأكد؟')) { const nd = {...data, teams: []}; setData(nd); executeSync(nd); } }} currentData={data} onSaveFirebaseConfig={() => {}} onResetPassword={id => {const nd = {...data, users: (data.users || []).map(u=>u.id===id?{...u,password:''}:u)}; setData(nd); executeSync(nd);}} />
       <ActivityLogModal isOpen={isLogsOpen} onClose={() => setIsLogsOpen(false)} logs={data.logs || []} />
       <TeamDetailsModal isOpen={teamDetailsModal.isOpen} team={teamDetailsModal.team} onClose={() => setTeamDetailsModal({ isOpen: false, team: null })} onEdit={(t) => { setEditingTeam(t); setIsTeamModalOpen(true); }} onDelete={handleDeleteTeam} />
     </div>

@@ -1,6 +1,5 @@
 
 import { initializeApp, getApps, getApp } from 'firebase/app';
-// Fix: Use a grouped import to handle potential missing named exports in specific compiler environments while maintaining compatibility with Firebase v9 modular style.
 import * as FirebaseDatabase from 'firebase/database';
 import { AppData, FirebaseConfig, ActivityLog, MaintenanceLog, DailyWorkEntry, TeamStatus, User, Team, WorkItem } from '../types';
 
@@ -27,7 +26,6 @@ const DEFAULT_CONFIG: FirebaseConfig = {
   measurementId: "G-35X9107HDR"
 };
 
-// Use 'any' for the database instance to bypass potential missing 'Database' type export issues in specific compiler environments
 let db: any;
 
 export const initFirebase = (customConfig?: FirebaseConfig): boolean => {
@@ -43,34 +41,38 @@ export const initFirebase = (customConfig?: FirebaseConfig): boolean => {
   }
 };
 
-/**
- * دالة ذكية لتحويل كائنات Firebase إلى مصفوفات مع الحفاظ على المفاتيح كمعرفات (IDs)
- */
 const firebaseToArr = <T>(data: any): T[] => {
     if (!data) return [];
     if (Array.isArray(data)) return data.filter(Boolean);
     return Object.keys(data).map(key => {
         const item = data[key];
-        return typeof item === 'object' ? { ...item, id: item.id || key } : item;
-    });
+        return typeof item === 'object' ? { ...item, id: item.id || key } : { id: key, value: item };
+    }) as any;
 };
 
 export const subscribeToData = (callback: (data: AppData) => void) => {
   if (!db) return () => {};
   const dbRef = ref(db, '/');
+  
+  // نستخدم معالج أخطاء لضمان معرفة سبب فشل الاتصال (مثل الصلاحيات)
   return onValue(dbRef, (snapshot) => {
     const data = snapshot.val();
-    if (data) {
-        callback({
-            teams: firebaseToArr<Team>(data.teams),
-            users: firebaseToArr<User>(data.users),
-            departments: firebaseToArr<string>(data.departments),
-            workItems: firebaseToArr<WorkItem>(data.workItems),
-            dailyWorkLogs: firebaseToArr<DailyWorkEntry>(data.dailyWorkLogs),
-            maintenanceLogs: firebaseToArr<MaintenanceLog>(data.maintenanceLogs),
-            logs: firebaseToArr<ActivityLog>(data.logs).slice(-200)
-        } as AppData);
-    }
+    
+    // حتى لو كانت البيانات نول (قاعدة بيانات فارغة)، نرسل هيكل بيانات فارغ
+    // لكي يعلم التطبيق أن التحميل اكتمل ويمكنه إظهار شاشة تسجيل الدخول
+    callback({
+        teams: data?.teams ? firebaseToArr<Team>(data.teams) : [],
+        users: data?.users ? firebaseToArr<User>(data.users) : [],
+        departments: data?.departments ? firebaseToArr<string>(data.departments) : ['كهرباء', 'ميكانيكا', 'سباكة', 'تكييف', 'عام'],
+        workItems: data?.workItems ? firebaseToArr<WorkItem>(data.workItems) : [],
+        dailyWorkLogs: data?.dailyWorkLogs ? firebaseToArr<DailyWorkEntry>(data.dailyWorkLogs) : [],
+        maintenanceLogs: data?.maintenanceLogs ? firebaseToArr<MaintenanceLog>(data.maintenanceLogs) : [],
+        logs: data?.logs ? firebaseToArr<ActivityLog>(data.logs).slice(-200) : []
+    } as AppData);
+  }, (error) => {
+    console.error("Firebase Subscription Error (Check Database Rules):", error);
+    // في حالة الخطأ، نفترض أن التحميل انتهى ببيانات فارغة لإظهار الواجهة
+    callback({ teams: [], users: [], departments: [], workItems: [], dailyWorkLogs: [], maintenanceLogs: [], logs: [] });
   });
 };
 
@@ -152,37 +154,26 @@ export const updateTeamStatusInCloud = async (teamId: string, status: TeamStatus
     }
 };
 
-/**
- * تحديث البيانات الهيكلية فقط دون مسح السجلات التاريخية
- */
 export const syncData = async (data: AppData): Promise<void> => {
   if (!db) return;
   try {
     const updates: any = {};
-    
-    // تحويل المصفوفات إلى كائنات لمنع مشاكل الـ Null في Firebase
     if (data.teams) {
         const teamsObj: any = {};
         data.teams.forEach(t => { teamsObj[t.id] = t; });
         updates['/teams'] = teamsObj;
     }
-    
     if (data.users) {
         const usersObj: any = {};
         data.users.forEach(u => { usersObj[u.id] = u; });
         updates['/users'] = usersObj;
     }
-
     if (data.workItems) {
         const itemsObj: any = {};
         data.workItems.forEach(i => { itemsObj[i.id] = i; });
         updates['/workItems'] = itemsObj;
     }
-
     if (data.departments) updates['/departments'] = data.departments;
-    
-    // لا نلمس maintenanceLogs أو dailyWorkLogs هنا لأنها تدار بـ push
-    
     await update(ref(db), updates);
   } catch (error) {
     console.error("Sync Error:", error);
