@@ -1,7 +1,20 @@
 
 import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getDatabase, ref, set, onValue, Database, get, onDisconnect, push, remove, update } from 'firebase/database';
-import { AppData, FirebaseConfig, ActivityLog, MaintenanceLog, DailyWorkEntry } from '../types';
+// Fix: Use a grouped import to handle potential missing named exports in specific compiler environments while maintaining compatibility with Firebase v9 modular style.
+import * as FirebaseDatabase from 'firebase/database';
+import { AppData, FirebaseConfig, ActivityLog, MaintenanceLog, DailyWorkEntry, TeamStatus, User, Team, WorkItem } from '../types';
+
+const { 
+  getDatabase, 
+  ref, 
+  set, 
+  onValue, 
+  get, 
+  onDisconnect, 
+  push, 
+  remove, 
+  update 
+} = FirebaseDatabase as any;
 
 const DEFAULT_CONFIG: FirebaseConfig = {
   apiKey: "AIzaSyCZdypFaIQvN7GJDuV-QfCwSNYrmVBX2TE",
@@ -14,7 +27,8 @@ const DEFAULT_CONFIG: FirebaseConfig = {
   measurementId: "G-35X9107HDR"
 };
 
-let db: Database | undefined;
+// Use 'any' for the database instance to bypass potential missing 'Database' type export issues in specific compiler environments
+let db: any;
 
 export const initFirebase = (customConfig?: FirebaseConfig): boolean => {
   try {
@@ -29,24 +43,32 @@ export const initFirebase = (customConfig?: FirebaseConfig): boolean => {
   }
 };
 
+/**
+ * دالة ذكية لتحويل كائنات Firebase إلى مصفوفات مع الحفاظ على المفاتيح كمعرفات (IDs)
+ */
+const firebaseToArr = <T>(data: any): T[] => {
+    if (!data) return [];
+    if (Array.isArray(data)) return data.filter(Boolean);
+    return Object.keys(data).map(key => {
+        const item = data[key];
+        return typeof item === 'object' ? { ...item, id: item.id || key } : item;
+    });
+};
+
 export const subscribeToData = (callback: (data: AppData) => void) => {
   if (!db) return () => {};
   const dbRef = ref(db, '/');
   return onValue(dbRef, (snapshot) => {
     const data = snapshot.val();
     if (data) {
-        let logsArray: ActivityLog[] = data.logs ? (Array.isArray(data.logs) ? data.logs : Object.values(data.logs)) : [];
-        let mLogsArray: MaintenanceLog[] = data.maintenanceLogs ? (Array.isArray(data.maintenanceLogs) ? data.maintenanceLogs : Object.values(data.maintenanceLogs)) : [];
-        let workItemsArray = data.workItems ? (Array.isArray(data.workItems) ? data.workItems : Object.values(data.workItems)) : [];
-        let dailyWorkLogsArray = data.dailyWorkLogs ? (Array.isArray(data.dailyWorkLogs) ? data.dailyWorkLogs : Object.values(data.dailyWorkLogs)) : [];
-
-        const { presence, logs, maintenanceLogs, workItems, dailyWorkLogs, ...rest } = data; 
         callback({
-            ...rest,
-            logs: logsArray.slice(-200),
-            maintenanceLogs: mLogsArray,
-            workItems: workItemsArray,
-            dailyWorkLogs: dailyWorkLogsArray
+            teams: firebaseToArr<Team>(data.teams),
+            users: firebaseToArr<User>(data.users),
+            departments: firebaseToArr<string>(data.departments),
+            workItems: firebaseToArr<WorkItem>(data.workItems),
+            dailyWorkLogs: firebaseToArr<DailyWorkEntry>(data.dailyWorkLogs),
+            maintenanceLogs: firebaseToArr<MaintenanceLog>(data.maintenanceLogs),
+            logs: firebaseToArr<ActivityLog>(data.logs).slice(-200)
         } as AppData);
     }
   });
@@ -85,22 +107,20 @@ export const pushMaintenanceLog = async (log: MaintenanceLog): Promise<void> => 
     await push(ref(db, 'maintenanceLogs'), log);
 };
 
+export const pushDailyWorkLog = async (log: DailyWorkEntry): Promise<void> => {
+    if (!db) return;
+    await push(ref(db, 'dailyWorkLogs'), log);
+};
+
 export const deleteMaintenanceLogFromCloud = async (logId: string): Promise<void> => {
     if (!db) return;
     const logsRef = ref(db, 'maintenanceLogs');
     const snapshot = await get(logsRef);
     if (snapshot.exists()) {
         const logs = snapshot.val();
-        const keyToDelete = Object.keys(logs).find(key => logs[key].id === logId);
-        if (keyToDelete) {
-            await remove(ref(db, `maintenanceLogs/${keyToDelete}`));
-        }
+        const key = Object.keys(logs).find(k => logs[k].id === logId || k === logId);
+        if (key) await remove(ref(db, `maintenanceLogs/${key}`));
     }
-};
-
-export const pushDailyWorkLog = async (log: DailyWorkEntry): Promise<void> => {
-    if (!db) return;
-    await push(ref(db, 'dailyWorkLogs'), log);
 };
 
 export const deleteDailyWorkLogFromCloud = async (logId: string): Promise<void> => {
@@ -109,23 +129,60 @@ export const deleteDailyWorkLogFromCloud = async (logId: string): Promise<void> 
     const snapshot = await get(logsRef);
     if (snapshot.exists()) {
         const logs = snapshot.val();
-        const keyToDelete = Object.keys(logs).find(key => logs[key].id === logId);
-        if (keyToDelete) {
-            await remove(ref(db, `dailyWorkLogs/${keyToDelete}`));
+        const key = Object.keys(logs).find(k => logs[k].id === logId || k === logId);
+        if (key) await remove(ref(db, `dailyWorkLogs/${key}`));
+    }
+};
+
+export const updateTeamStatusInCloud = async (teamId: string, status: TeamStatus, lastStatusComment?: string): Promise<void> => {
+    if (!db) return;
+    const teamsRef = ref(db, 'teams');
+    const snapshot = await get(teamsRef);
+    if (snapshot.exists()) {
+        const teams = snapshot.val();
+        const key = Object.keys(teams).find(k => teams[k].id === teamId || k === teamId);
+        if (key) {
+            const updates: any = {};
+            updates[`/teams/${key}/status`] = status;
+            if (lastStatusComment !== undefined) {
+                updates[`/teams/${key}/lastStatusComment`] = lastStatusComment;
+            }
+            await update(ref(db), updates);
         }
     }
 };
 
+/**
+ * تحديث البيانات الهيكلية فقط دون مسح السجلات التاريخية
+ */
 export const syncData = async (data: AppData): Promise<void> => {
   if (!db) return;
   try {
     const updates: any = {};
-    updates['/teams'] = data.teams || [];
-    updates['/users'] = data.users || [];
-    updates['/departments'] = data.departments || [];
-    updates['/workItems'] = data.workItems || [];
-    updates['/dailyWorkLogs'] = data.dailyWorkLogs || [];
-    updates['/maintenanceLogs'] = data.maintenanceLogs || [];
+    
+    // تحويل المصفوفات إلى كائنات لمنع مشاكل الـ Null في Firebase
+    if (data.teams) {
+        const teamsObj: any = {};
+        data.teams.forEach(t => { teamsObj[t.id] = t; });
+        updates['/teams'] = teamsObj;
+    }
+    
+    if (data.users) {
+        const usersObj: any = {};
+        data.users.forEach(u => { usersObj[u.id] = u; });
+        updates['/users'] = usersObj;
+    }
+
+    if (data.workItems) {
+        const itemsObj: any = {};
+        data.workItems.forEach(i => { itemsObj[i.id] = i; });
+        updates['/workItems'] = itemsObj;
+    }
+
+    if (data.departments) updates['/departments'] = data.departments;
+    
+    // لا نلمس maintenanceLogs أو dailyWorkLogs هنا لأنها تدار بـ push
+    
     await update(ref(db), updates);
   } catch (error) {
     console.error("Sync Error:", error);

@@ -1,7 +1,7 @@
 
 import React, { useState, useRef } from 'react';
-import { User, Role, AppData, FirebaseConfig, Team, WorkItem, ShiftType, TeamStatus } from '../types';
-import { X, UserPlus, Trash2, Download, Upload, Database, Settings, Cloud, FileText, Plus, Briefcase, Users, RefreshCcw, KeyRound, Save, AlertTriangle, Lock, Unlock, Settings2 } from 'lucide-react';
+import { User, Role, AppData, FirebaseConfig, Team, WorkItem, ShiftType, TeamStatus, Staff, MobileAsset } from '../types';
+import { X, UserPlus, Trash2, Download, Upload, Database, Settings, Cloud, FileText, Plus, Briefcase, Users, RefreshCcw, KeyRound, Save, AlertTriangle, Lock, Unlock, Settings2, Trash } from 'lucide-react';
 import * as XLSX from 'xlsx';
 
 interface SettingsModalProps {
@@ -17,6 +17,7 @@ interface SettingsModalProps {
   onRenameDept: (oldName: string, newName: string) => void;
   onUpdateWorkItems: (items: WorkItem[]) => void;
   onImportData: (data: AppData) => void;
+  onClearAllTeams: () => void;
   currentData: AppData;
   onSaveFirebaseConfig: (config: FirebaseConfig) => void;
   onResetPassword: (userId: string) => void;
@@ -24,7 +25,7 @@ interface SettingsModalProps {
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({ 
   isOpen, onClose, users, departments, workItems = [], currentUser, 
-  onAddUser, onDeleteUser, onUpdateDepts, onRenameDept, onUpdateWorkItems, onImportData, currentData, onSaveFirebaseConfig, onResetPassword
+  onAddUser, onDeleteUser, onUpdateDepts, onRenameDept, onUpdateWorkItems, onImportData, onClearAllTeams, currentData, onSaveFirebaseConfig, onResetPassword
 }) => {
   const [activeTab, setActiveTab] = useState<'users' | 'depts' | 'work_items' | 'data' | 'cloud'>('users');
   const [newUser, setNewUser] = useState<Partial<User>>({ name: '', iqama: '', role: Role.SUPERVISOR });
@@ -81,18 +82,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const downloadExcelTemplate = () => {
       const headers = [
-          'رقم المركبة', 'كود المركبة', 'الموديل', 'القسم', 'الوردية (صباحي/مسائي/فترتين)', 
-          'مستأجرة (نعم/لا)', 'شركة التأجير', 
-          'سائق 1 اسم', 'سائق 1 هوية', 
-          'سائق 2 اسم', 'سائق 2 هوية',
-          'فني 1 اسم', 'فني 1 هوية',
-          'فني 2 اسم', 'فني 2 هوية',
-          'فني 3 اسم', 'فني 3 هوية'
+          'رقم اللوحة', 'كود المركبة', 'الموديل', 'القسم', 'الوردية', 'مستأجرة', 'شركة التأجير',
+          'سائق 1 اسم', 'سائق 1 هوية', 'سائق 2 اسم', 'سائق 2 هوية',
+          'فني 1 اسم', 'فني 1 هوية', 'فني 2 اسم', 'فني 2 هوية', 'فني 3 اسم', 'فني 3 هوية', 'فني 4 اسم', 'فني 4 هوية', 'فني 5 اسم', 'فني 5 هوية',
+          'أداة 1', 'أداة 2', 'أداة 3', 'أداة 4', 'أداة 5',
+          'نوع جوال 1', 'سيريال جوال 1', 'شريحة جوال 1', 'مستلم جوال 1',
+          'نوع جوال 2', 'سيريال جوال 2', 'شريحة جوال 2', 'مستلم جوال 2'
       ];
       const ws = XLSX.utils.aoa_to_sheet([headers]);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, "نموذج البيانات");
-      XLSX.writeFile(wb, "SCC_Teams_Template.xlsx");
+      XLSX.writeFile(wb, "SCC_Teams_Full_Template.xlsx");
   };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -105,37 +105,63 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           const wb = XLSX.read(bstr, { type: 'binary' });
           const wsname = wb.SheetNames[0];
           const ws = wb.Sheets[wsname];
-          const data: any[] = XLSX.utils.sheet_to_json(ws);
+          const rawData: any[] = XLSX.utils.sheet_to_json(ws);
 
-          const newTeams: Team[] = data.map(row => {
-              const drivers = [];
+          const newTeams: Team[] = rawData.map(row => {
+              // استخراج السائقين
+              const drivers: Staff[] = [];
               if (row['سائق 1 اسم']) drivers.push({ id: crypto.randomUUID(), name: String(row['سائق 1 اسم']), iqama: String(row['سائق 1 هوية'] || '') });
               if (row['سائق 2 اسم']) drivers.push({ id: crypto.randomUUID(), name: String(row['سائق 2 اسم']), iqama: String(row['سائق 2 هوية'] || '') });
 
-              const techs = [];
-              if (row['فني 1 اسم']) techs.push({ id: crypto.randomUUID(), name: String(row['فني 1 اسم']), iqama: String(row['فني 1 هوية'] || '') });
-              if (row['فني 2 اسم']) techs.push({ id: crypto.randomUUID(), name: String(row['فني 2 اسم']), iqama: String(row['فني 2 هوية'] || '') });
-              if (row['فني 3 اسم']) techs.push({ id: crypto.randomUUID(), name: String(row['فني 3 اسم']), iqama: String(row['فني 3 هوية'] || '') });
+              // استخراج الفنيين
+              const techs: Staff[] = [];
+              for (let i = 1; i <= 5; i++) {
+                  if (row[`فني ${i} اسم`]) {
+                      // Fix: Corrected mismatched quotes in template literal to prevent parser from breaking the rest of the file
+                      techs.push({ id: crypto.randomUUID(), name: String(row[`فني ${i} اسم`]), iqama: String(row[`فني ${i} هوية`] || '') });
+                  }
+              }
+
+              // استخراج الأدوات
+              const tools: string[] = [];
+              for (let i = 1; i <= 5; i++) {
+                  if (row[`أداة ${i}`]) tools.push(String(row[`أداة ${i}`]));
+              }
+
+              // استخراج الجوالات
+              const mobiles: MobileAsset[] = [];
+              for (let i = 1; i <= 2; i++) {
+                  if (row[`نوع جوال ${i}`]) {
+                      mobiles.push({
+                          id: crypto.randomUUID(),
+                          type: String(row[`نوع جوال ${i}`]),
+                          serial: String(row[`سيريال جوال ${i}`] || ''),
+                          simSerial: String(row[`شريحة جوال ${i}`] || ''),
+                          receivedBy: String(row[`مستلم جوال ${i}`] || ''),
+                          receiverIqama: ''
+                      });
+                  }
+              }
 
               return {
                   id: crypto.randomUUID(),
-                  vehicleId: String(row['رقم المركبة'] || 'N/A'),
+                  vehicleId: String(row['رقم اللوحة'] || row['رقم المركبة'] || 'N/A'),
                   vehicleCode: String(row['كود المركبة'] || ''),
                   vehicleModel: String(row['الموديل'] || ''),
-                  department: row['الالقسم'] || departments[0] || 'عام',
+                  department: row['القسم'] || departments[0] || 'عام',
                   shift: row['الوردية'] === 'مسائي' ? ShiftType.EVENING : (row['الوردية'] === 'فترتين' ? ShiftType.DOUBLE : ShiftType.MORNING),
                   isRented: row['مستأجرة'] === 'نعم',
                   rentalCompany: String(row['شركة التأجير'] || ''),
                   status: TeamStatus.ACTIVE,
                   drivers,
                   technicians: techs,
-                  tools: [],
-                  mobiles: [],
+                  tools,
+                  mobiles,
                   updatedAt: Date.now()
               };
           });
 
-          if (confirm(`تم اكتشاف ${newTeams.length} فرق. هل تريد دمجهم مع البيانات الحالية؟`)) {
+          if (confirm(`تم اكتشاف ${newTeams.length} فرق ببيانات كاملة. هل تريد دمجهم مع البيانات الحالية؟`)) {
               onImportData({
                   ...currentData,
                   teams: [...currentData.teams, ...newTeams]
@@ -272,22 +298,41 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div className="bg-white p-8 rounded-[2rem] border border-gray-100 shadow-sm flex flex-col items-center text-center">
                             <div className="w-16 h-16 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center mb-4"><Download size={32}/></div>
-                            <h3 className="text-lg font-bold text-gray-800 mb-2">تنزيل النموذج</h3>
-                            <p className="text-sm text-gray-400 mb-6">قم بتنزيل ملف Excel فارغ لتعبئة بيانات الفرق والسيارات والموظفين.</p>
-                            <button onClick={downloadExcelTemplate} className="w-full bg-[#2e52a1] text-white py-4 rounded-2xl font-bold shadow-lg shadow-blue-500/20 active:scale-95 transition-all">تحميل النموذج</button>
+                            <h3 className="text-lg font-bold text-gray-800 mb-2">تنزيل نموذج كامل</h3>
+                            <p className="text-sm text-gray-400 mb-6">نموذج Excel مطور يشمل أعمدة مستقلة لكل فني، سائق، أداة، وجوال لضمان دقة الاستيراد.</p>
+                            <button onClick={downloadExcelTemplate} className="w-full bg-[#2e52a1] text-white py-4 rounded-2xl font-bold shadow-lg shadow-blue-500/20 active:scale-95 transition-all">تحميل النموذج الشامل</button>
                         </div>
                         <div className="bg-white p-8 rounded-[2rem] border border-gray-100 shadow-sm flex flex-col items-center text-center">
                             <div className="w-16 h-16 bg-green-50 text-green-600 rounded-2xl flex items-center justify-center mb-4"><Upload size={32}/></div>
-                            <h3 className="text-lg font-bold text-gray-800 mb-2">رفع البيانات</h3>
-                            <p className="text-sm text-gray-400 mb-6">ارفع ملف Excel المعبأ لاستيراد بيانات الفرق تلقائياً إلى النظام.</p>
+                            <h3 className="text-lg font-bold text-gray-800 mb-2">رفع البيانات الشاملة</h3>
+                            <p className="text-sm text-gray-400 mb-6">ارفع ملف Excel المعبأ لاستيراد الفرق بجميع تفاصيل الطواقم والعهد دفعة واحدة.</p>
                             <input type="file" ref={fileInputRef} onChange={handleFileUpload} accept=".xlsx, .xls" className="hidden" />
                             <button onClick={() => fileInputRef.current?.click()} className="w-full bg-green-600 text-white py-4 rounded-2xl font-bold shadow-lg shadow-green-500/20 active:scale-95 transition-all">اختيار الملف ورفعه</button>
                         </div>
                     </div>
-                    <div className="bg-amber-50 border border-amber-200 p-6 rounded-2xl flex gap-4">
-                        <AlertTriangle className="text-amber-600 shrink-0" size={24}/>
-                        <p className="text-xs text-amber-800 font-bold leading-relaxed">
-                            تنبيه: عند استيراد البيانات من ملف Excel، يرجى التأكد من التزامك بتنسيق الأعمدة الموجود في النموذج لتفادي حدوث أخطاء في العرض.
+                    
+                    <div className="pt-8 border-t border-gray-200">
+                        <h4 className="text-xs font-black text-red-500 uppercase tracking-widest mb-4 flex items-center gap-2">
+                            <AlertTriangle size={14}/> إجراءات خطيرة
+                        </h4>
+                        <div className="bg-red-50 p-6 rounded-3xl border border-red-100 flex flex-col md:flex-row items-center justify-between gap-6">
+                            <div>
+                                <h3 className="text-lg font-bold text-red-800">مسح كافة السيارات</h3>
+                                <p className="text-sm text-red-600/70 font-medium">سيتم حذف جميع بيانات الفرق والسيارات والعهد المسجلة نهائياً من قاعدة البيانات السحابية.</p>
+                            </div>
+                            <button 
+                                onClick={onClearAllTeams}
+                                className="bg-red-600 text-white px-8 py-4 rounded-2xl font-black text-sm shadow-xl shadow-red-500/20 hover:bg-red-700 active:scale-95 transition-all flex items-center gap-2"
+                            >
+                                <Trash size={18}/> مسح كل الفرق
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="bg-blue-50 border border-blue-200 p-6 rounded-2xl flex gap-4">
+                        <AlertTriangle className="text-blue-600 shrink-0" size={24}/>
+                        <p className="text-xs text-blue-800 font-bold leading-relaxed">
+                            تنبيه: عند استيراد البيانات من ملف Excel المطور، سيقوم النظام تلقائياً بإنشاء الطواقم (سائقين وفنيين) وتوزيع العهد التقنية والأدوات بناءً على الأعمدة المعبأة.
                         </p>
                     </div>
                 </div>
