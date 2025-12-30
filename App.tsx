@@ -58,7 +58,6 @@ const App: React.FC = () => {
   const [workQuantity, setWorkQuantity] = useState<number>(1);
 
   useEffect(() => {
-    // محاولة استعادة الجلسة
     const savedSession = localStorage.getItem('maintenance_app_session');
     if (savedSession) {
         try { setCurrentUser(JSON.parse(savedSession)); } catch (e) {}
@@ -66,14 +65,12 @@ const App: React.FC = () => {
 
     if (initFirebase()) {
       const unsubscribe = subscribeToData((cloudData) => {
-        // تحديث البيانات ووضع علامة "اكتمل التحميل"
         setData(cloudData);
         setIsDataLoaded(true);
       });
       monitorConnection(setIsOnline);
       return () => unsubscribe();
     } else {
-      // في حال فشل تهيئة Firebase تماماً
       setIsDataLoaded(true);
     }
   }, []);
@@ -176,7 +173,7 @@ const App: React.FC = () => {
   };
 
   const handleDeleteTeam = async (team: Team) => {
-      const nd = { ...data, teams: data.teams.filter(t => t.id !== team.id) };
+      const nd = { ...data, teams: (data.teams || []).filter(t => t.id !== team.id) };
       setData(nd);
       executeSync(nd);
   };
@@ -198,20 +195,16 @@ const App: React.FC = () => {
       'نوع جوال 2', 'سيريال جوال 2', 'شريحة جوال 2', 'مستلم جوال 2'
     ];
 
-    const rows = data.teams.map(t => {
+    const rows = (data.teams || []).map(t => {
       const row = [
         t.vehicleId, t.vehicleCode || '-', t.vehicleModel, t.department, t.status, t.shift, t.isRented ? 'نعم' : 'لا', t.rentalCompany || '-',
-        // السائقين
         t.drivers?.[0]?.name || '-', t.drivers?.[0]?.iqama || '-', t.drivers?.[1]?.name || '-', t.drivers?.[1]?.iqama || '-',
-        // الفنيين (حتى 5)
         t.technicians?.[0]?.name || '-', t.technicians?.[0]?.iqama || '-',
         t.technicians?.[1]?.name || '-', t.technicians?.[1]?.iqama || '-',
         t.technicians?.[2]?.name || '-', t.technicians?.[2]?.iqama || '-',
         t.technicians?.[3]?.name || '-', t.technicians?.[3]?.iqama || '-',
         t.technicians?.[4]?.name || '-', t.technicians?.[4]?.iqama || '-',
-        // الأدوات (حتى 5)
         t.tools?.[0] || '-', t.tools?.[1] || '-', t.tools?.[2] || '-', t.tools?.[3] || '-', t.tools?.[4] || '-',
-        // الجوالات (حتى 2)
         t.mobiles?.[0]?.type || '-', t.mobiles?.[0]?.serial || '-', t.mobiles?.[0]?.simSerial || '-', t.mobiles?.[0]?.receivedBy || '-',
         t.mobiles?.[1]?.type || '-', t.mobiles?.[1]?.serial || '-', t.mobiles?.[1]?.simSerial || '-', t.mobiles?.[1]?.receivedBy || '-'
       ];
@@ -257,49 +250,23 @@ const App: React.FC = () => {
 
   const filteredTeams = useMemo(() => {
     const search = searchTerm.toLowerCase().trim();
-    return data.teams.filter(t => {
-      // البحث في البيانات الأساسية للمركبة
+    return (data.teams || []).filter(t => {
       const matchesVehicle = t.vehicleId.toLowerCase().includes(search) || 
                              (t.vehicleCode || '').toLowerCase().includes(search) ||
                              (t.vehicleModel || '').toLowerCase().includes(search);
-      
-      // البحث في بيانات السائقين (الاسم والإقامة)
-      const matchesDrivers = (t.drivers || []).some(d => 
-        d.name.toLowerCase().includes(search) || 
-        d.iqama.includes(search)
-      );
-
-      // البحث في بيانات الفنيين (الاسم والإقامة)
-      const matchesTechs = (t.technicians || []).some(tech => 
-        tech.name.toLowerCase().includes(search) || 
-        tech.iqama.includes(search)
-      );
-
-      // البحث في بيانات العهد (السيريال، وسيريال الشريحة، والنوع)
-      const matchesAssets = (t.mobiles || []).some(mob => 
-        (mob.serial || '').toLowerCase().includes(search) || 
-        (mob.simSerial || '').toLowerCase().includes(search) ||
-        (mob.type || '').toLowerCase().includes(search) ||
-        (mob.receivedBy || '').toLowerCase().includes(search)
-      );
-
+      const matchesDrivers = (t.drivers || []).some(d => d.name.toLowerCase().includes(search) || d.iqama.includes(search));
+      const matchesTechs = (t.technicians || []).some(tech => tech.name.toLowerCase().includes(search) || tech.iqama.includes(search));
+      const matchesAssets = (t.mobiles || []).some(mob => (mob.serial || '').toLowerCase().includes(search) || (mob.simSerial || '').toLowerCase().includes(search));
       const matchesSearch = matchesVehicle || matchesDrivers || matchesTechs || matchesAssets;
-      
       const matchesDept = filterDept === 'all' || t.department === filterDept;
-      
       let matchesStatus = filterStatus === 'all' || t.status === filterStatus;
       if (filterStatus === 'rented') matchesStatus = t.isRented;
-
       let matchesDashboard = true;
       if (dashboardFilter === 'inactive') matchesDashboard = t.status === TeamStatus.INACTIVE;
       if (dashboardFilter === 'rented') matchesDashboard = t.isRented;
-      if (dashboardFilter === 'productivity') {
-          const hasWork = (data.dailyWorkLogs || []).some(log => log.teamId === t.id);
-          matchesDashboard = hasWork;
-      }
+      if (dashboardFilter === 'productivity') matchesDashboard = (data.dailyWorkLogs || []).some(log => log.teamId === t.id);
       if (dashboardFilter === 'drivers') matchesDashboard = (t.drivers?.length || 0) > 0;
       if (dashboardFilter === 'techs') matchesDashboard = (t.technicians?.length || 0) > 0;
-
       return matchesSearch && matchesDept && matchesStatus && matchesDashboard;
     });
   }, [data.teams, searchTerm, filterDept, filterStatus, dashboardFilter, data.dailyWorkLogs]);
@@ -331,7 +298,6 @@ const App: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex flex-col md:flex-row font-sans text-slate-900 selection:bg-blue-100" dir="rtl">
-      
       <div className="fixed bottom-10 right-10 z-[200] space-y-3 pointer-events-none">
           {syncStatus === 'syncing' && <div className="bg-slate-900 text-white px-6 py-4 rounded-2xl shadow-2xl flex items-center gap-4 animate-in slide-in-from-right-10 duration-300"><RefreshCcw size={24} className="text-blue-400 animate-spin" /><span className="font-black text-sm">جاري المزامنة...</span></div>}
           {syncStatus === 'saved' && <div className="bg-emerald-600 text-white px-6 py-4 rounded-2xl shadow-2xl flex items-center gap-4 animate-in slide-in-from-right-10 duration-300"><CheckCircle2 size={24} /><span className="font-black text-sm">تم الحفظ</span></div>}
@@ -389,7 +355,6 @@ const App: React.FC = () => {
                       </div>
                       <span className="font-black text-xs text-emerald-700">{onlineUsers.length} متصل</span>
                     </button>
-
                     <div className="flex-1 md:flex-none flex items-center gap-2 bg-slate-100 px-3 py-2 rounded-xl border border-slate-200">
                         <Gauge size={14} className="text-[#2e52a1]" />
                         <select value={filterStatus} onChange={e => setFilterStatus(e.target.value as any)} className="bg-transparent font-black text-xs outline-none cursor-pointer">
@@ -488,11 +453,7 @@ const App: React.FC = () => {
             )}
         </div>
 
-        <OnlineUsersModal 
-          isOpen={isOnlineUsersModalOpen} 
-          onClose={() => setIsOnlineUsersModalOpen(false)} 
-          onlineUsers={onlineUsers} 
-        />
+        <OnlineUsersModal isOpen={isOnlineUsersModalOpen} onClose={() => setIsOnlineUsersModalOpen(false)} onlineUsers={onlineUsers} />
 
         {workLogModal.isOpen && (
             <div className="fixed inset-0 z-[160] bg-slate-900/80 backdrop-blur-2xl flex items-center justify-center p-4">

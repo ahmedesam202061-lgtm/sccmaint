@@ -54,12 +54,11 @@ export const subscribeToData = (callback: (data: AppData) => void) => {
   if (!db) return () => {};
   const dbRef = ref(db, '/');
   
-  // نستخدم معالج أخطاء لضمان معرفة سبب فشل الاتصال (مثل الصلاحيات)
   return onValue(dbRef, (snapshot) => {
     const data = snapshot.val();
     
-    // حتى لو كانت البيانات نول (قاعدة بيانات فارغة)، نرسل هيكل بيانات فارغ
-    // لكي يعلم التطبيق أن التحميل اكتمل ويمكنه إظهار شاشة تسجيل الدخول
+    // نضمن دائماً استدعاء الـ callback حتى لو البيانات null
+    // هذا يمنع بقاء التطبيق عالقاً في شاشة "جاري التحميل"
     callback({
         teams: data?.teams ? firebaseToArr<Team>(data.teams) : [],
         users: data?.users ? firebaseToArr<User>(data.users) : [],
@@ -70,8 +69,8 @@ export const subscribeToData = (callback: (data: AppData) => void) => {
         logs: data?.logs ? firebaseToArr<ActivityLog>(data.logs).slice(-200) : []
     } as AppData);
   }, (error) => {
-    console.error("Firebase Subscription Error (Check Database Rules):", error);
-    // في حالة الخطأ، نفترض أن التحميل انتهى ببيانات فارغة لإظهار الواجهة
+    console.error("Firebase Rule Error:", error);
+    // في حالة وجود خطأ في الصلاحيات، نمرر بيانات فارغة لفتح التطبيق
     callback({ teams: [], users: [], departments: [], workItems: [], dailyWorkLogs: [], maintenanceLogs: [], logs: [] });
   });
 };
@@ -97,6 +96,33 @@ export const initPresence = (userId: string, callback: (onlineIds: string[]) => 
         callback([]);
       }
     });
+};
+
+export const syncData = async (data: AppData): Promise<void> => {
+  if (!db) return;
+  try {
+    const updates: any = {};
+    if (data.teams) {
+        const teamsObj: any = {};
+        data.teams.forEach(t => { teamsObj[t.id] = t; });
+        updates['/teams'] = teamsObj;
+    }
+    if (data.users) {
+        const usersObj: any = {};
+        data.users.forEach(u => { usersObj[u.id] = u; });
+        updates['/users'] = usersObj;
+    }
+    if (data.workItems) {
+        const itemsObj: any = {};
+        data.workItems.forEach(i => { itemsObj[i.id] = i; });
+        updates['/workItems'] = itemsObj;
+    }
+    if (data.departments) updates['/departments'] = data.departments;
+    await update(ref(db), updates);
+  } catch (error) {
+    console.error("Sync Error:", error);
+    throw error;
+  }
 };
 
 export const pushActivityLog = async (log: ActivityLog): Promise<void> => {
@@ -152,31 +178,4 @@ export const updateTeamStatusInCloud = async (teamId: string, status: TeamStatus
             await update(ref(db), updates);
         }
     }
-};
-
-export const syncData = async (data: AppData): Promise<void> => {
-  if (!db) return;
-  try {
-    const updates: any = {};
-    if (data.teams) {
-        const teamsObj: any = {};
-        data.teams.forEach(t => { teamsObj[t.id] = t; });
-        updates['/teams'] = teamsObj;
-    }
-    if (data.users) {
-        const usersObj: any = {};
-        data.users.forEach(u => { usersObj[u.id] = u; });
-        updates['/users'] = usersObj;
-    }
-    if (data.workItems) {
-        const itemsObj: any = {};
-        data.workItems.forEach(i => { itemsObj[i.id] = i; });
-        updates['/workItems'] = itemsObj;
-    }
-    if (data.departments) updates['/departments'] = data.departments;
-    await update(ref(db), updates);
-  } catch (error) {
-    console.error("Sync Error:", error);
-    throw error;
-  }
 };

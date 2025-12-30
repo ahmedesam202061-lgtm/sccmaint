@@ -99,7 +99,6 @@ interface StatCardProps {
 }
 
 const StatCard: React.FC<StatCardProps> = ({ label, value, subValue, icon, themeColor, isActive, onClick }) => {
-  // تعريف الألوان بناءً على السمة
   const colorMap = {
     emerald: { 
       bg: 'bg-emerald-50', 
@@ -188,8 +187,6 @@ const StatCard: React.FC<StatCardProps> = ({ label, value, subValue, icon, theme
           </div>
         </div>
       </div>
-      
-      {/* زخرفة خلفية ناعمة */}
       <div className={`absolute -right-4 -bottom-4 w-24 h-24 rounded-full transition-all duration-700 opacity-20 ${isActive ? 'scale-150 opacity-40' : 'group-hover:scale-125'} ${colors.bg}`}></div>
     </button>
   );
