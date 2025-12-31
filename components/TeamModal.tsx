@@ -68,8 +68,8 @@ export const TeamModal: React.FC<TeamModalProps> = ({ isOpen, onClose, onSave, o
 
   const currentStaffNames = useMemo(() => {
     const names: string[] = [];
-    formData.drivers?.forEach(d => { if(d.name) names.push(d.name); });
-    formData.technicians?.forEach(t => { if(t.name) names.push(t.name); });
+    (formData.drivers || []).forEach(d => { if(d.name) names.push(d.name); });
+    (formData.technicians || []).forEach(t => { if(t.name) names.push(t.name); });
     return names;
   }, [formData.drivers, formData.technicians]);
 
@@ -108,7 +108,7 @@ export const TeamModal: React.FC<TeamModalProps> = ({ isOpen, onClose, onSave, o
 
       allTeams.forEach(otherTeam => {
         if (otherTeam.id === currentId) return;
-        const otherStaff = [...otherTeam.drivers, ...otherTeam.technicians];
+        const otherStaff = [...(otherTeam.drivers || []), ...(otherTeam.technicians || [])];
         const isAlreadyAssigned = otherStaff.find(s => s.iqama.trim() === iqama);
         if (isAlreadyAssigned) {
           errors.push(`الموظف صاحب الهوية "${iqama}" (${isAlreadyAssigned.name}) مسجل بالفعل في مركبة رقم (${otherTeam.vehicleId}).`);
@@ -181,8 +181,6 @@ export const TeamModal: React.FC<TeamModalProps> = ({ isOpen, onClose, onSave, o
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-[200] p-4">
       <div className="bg-white rounded-[2.5rem] shadow-2xl w-full max-w-5xl h-[90vh] flex flex-col overflow-hidden border border-slate-100 animate-in zoom-in-95 duration-200">
-        
-        {/* Header */}
         <div className="flex justify-between items-center p-8 border-b bg-white">
           <div className="flex items-center gap-4">
             <div className="p-3 bg-blue-50 text-[#2e52a1] rounded-2xl">
@@ -196,7 +194,6 @@ export const TeamModal: React.FC<TeamModalProps> = ({ isOpen, onClose, onSave, o
           <button onClick={onClose} className="p-3 hover:bg-slate-50 rounded-2xl text-slate-300 hover:text-red-500 transition-all"><X size={24} /></button>
         </div>
 
-        {/* Custom Nav Tabs */}
         <div className="flex px-8 border-b bg-slate-50/50">
           <TabBtn active={activeTab === 'general'} icon={<Info size={18}/>} label="المركبة" onClick={() => setActiveTab('general')} />
           <TabBtn active={activeTab === 'drivers'} icon={<User size={18}/>} label="السائقين" onClick={() => setActiveTab('drivers')} badge={formData.drivers?.length} />
@@ -204,9 +201,7 @@ export const TeamModal: React.FC<TeamModalProps> = ({ isOpen, onClose, onSave, o
           <TabBtn active={activeTab === 'assets'} icon={<Smartphone size={18}/>} label="العهد والأدوات" onClick={() => setActiveTab('assets')} badge={(formData.mobiles?.length || 0) + (formData.tools?.length || 0)} />
         </div>
 
-        {/* Content Area */}
         <div className="flex-1 overflow-y-auto p-8 custom-scrollbar bg-white">
-          
           {validationErrors.length > 0 && (
             <div className="mb-8 p-6 bg-red-50 border-2 border-red-100 rounded-[2rem] flex gap-4 text-red-600 animate-in slide-in-from-top-4">
               <AlertTriangle size={24} className="shrink-0" />
@@ -272,7 +267,7 @@ export const TeamModal: React.FC<TeamModalProps> = ({ isOpen, onClose, onSave, o
                 </button>
               </div>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {formData.drivers?.map((d, i) => (
+                {(formData.drivers || []).map((d, i) => (
                   <div key={d.id} className="group relative p-6 bg-white border-2 border-slate-100 rounded-[2rem] hover:border-blue-200 transition-all flex flex-col gap-4">
                     <button onClick={() => removeStaff('driver', d.id)} className="absolute top-4 left-4 p-2 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all opacity-0 group-hover:opacity-100"><Trash2 size={18}/></button>
                     <div className="space-y-1">
@@ -301,7 +296,7 @@ export const TeamModal: React.FC<TeamModalProps> = ({ isOpen, onClose, onSave, o
                 </button>
               </div>
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {formData.technicians?.map((t, i) => (
+                {(formData.technicians || []).map((t, i) => (
                   <div key={t.id} className="group relative p-6 bg-white border-2 border-slate-100 rounded-[2rem] hover:border-emerald-200 transition-all flex flex-col gap-4">
                     <button onClick={() => removeStaff('tech', t.id)} className="absolute top-4 left-4 p-2 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all opacity-0 group-hover:opacity-100"><Trash2 size={18}/></button>
                     <div className="space-y-1">
@@ -320,7 +315,6 @@ export const TeamModal: React.FC<TeamModalProps> = ({ isOpen, onClose, onSave, o
 
           {activeTab === 'assets' && (
             <div className="space-y-10">
-                {/* Tools Management */}
                 <div className="space-y-6">
                     <div className="flex items-center gap-4">
                         <div className="w-10 h-10 bg-slate-900 text-white rounded-xl flex items-center justify-center shadow-lg"><Wrench size={20}/></div>
@@ -331,7 +325,7 @@ export const TeamModal: React.FC<TeamModalProps> = ({ isOpen, onClose, onSave, o
                         <button onClick={addTool} className="px-8 bg-slate-900 text-white rounded-2xl font-black text-xs active:scale-95 transition-all">إضافة</button>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                        {formData.tools?.map((tool, idx) => (
+                        {(formData.tools || []).map((tool, idx) => (
                             <span key={idx} className="bg-slate-100 text-slate-600 px-4 py-2 rounded-xl font-black text-[10px] flex items-center gap-2 group">
                                 {tool}
                                 <button onClick={() => setFormData({...formData, tools: formData.tools?.filter((_, i) => i !== idx)})} className="hover:text-red-500"><X size={12}/></button>
@@ -340,7 +334,6 @@ export const TeamModal: React.FC<TeamModalProps> = ({ isOpen, onClose, onSave, o
                     </div>
                 </div>
 
-                {/* Mobiles Management */}
                 <div className="space-y-6">
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-4">
@@ -350,7 +343,7 @@ export const TeamModal: React.FC<TeamModalProps> = ({ isOpen, onClose, onSave, o
                         <button onClick={handleAddMobile} className="bg-blue-50 text-blue-700 px-6 py-3 rounded-2xl font-black text-[10px] border border-blue-100 hover:bg-blue-600 hover:text-white transition-all">+ عهدة جديدة</button>
                     </div>
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                        {formData.mobiles?.map((mob, idx) => (
+                        {(formData.mobiles || []).map((mob, idx) => (
                             <div key={mob.id} className="relative p-6 bg-slate-50 rounded-[2.5rem] border-2 border-slate-100 space-y-4 group">
                                 <button onClick={() => setFormData({...formData, mobiles: formData.mobiles?.filter(m => m.id !== mob.id)})} className="absolute top-4 left-4 p-2 text-slate-300 hover:text-red-500 rounded-xl opacity-0 group-hover:opacity-100 transition-all"><Trash2 size={16}/></button>
                                 <div className="space-y-1">
@@ -382,7 +375,6 @@ export const TeamModal: React.FC<TeamModalProps> = ({ isOpen, onClose, onSave, o
           )}
         </div>
 
-        {/* Footer */}
         <div className="p-8 border-t bg-slate-50 flex justify-end gap-4">
           <button onClick={onClose} className="px-8 py-4 font-black text-slate-400 text-sm">إلغاء التغييرات</button>
           <button onClick={handleSave} className="px-16 py-4 bg-[#2e52a1] text-white rounded-[1.5rem] font-black shadow-xl shadow-blue-500/20 active:scale-95 transition-all flex items-center gap-3">

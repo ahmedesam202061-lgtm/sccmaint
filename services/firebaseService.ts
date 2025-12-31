@@ -56,8 +56,6 @@ export const subscribeToData = (callback: (data: AppData) => void) => {
   
   return onValue(dbRef, (snapshot) => {
     const data = snapshot.val();
-    
-    // إرسال كائن بيانات نظيف دائماً لفك تعليق الواجهة
     callback({
         teams: data?.teams ? firebaseToArr<Team>(data.teams) : [],
         users: data?.users ? firebaseToArr<User>(data.users) : [],
@@ -75,13 +73,7 @@ export const subscribeToData = (callback: (data: AppData) => void) => {
 
 export const syncData = async (data: AppData): Promise<void> => {
   if (!db) return;
-  
-  // حماية حرجة: لا تسمح بالمزامنة إذا كان عدد المستخدمين 0
-  // هذا يعني أن التطبيق لم يحمل البيانات بعد أو القاعدة فارغة تماماً
-  if (!data.users || data.users.length === 0) {
-      console.warn("Sync blocked: No user data present to upload.");
-      return;
-  }
+  if (!data.users || data.users.length === 0) return;
 
   try {
     const updates: any = {};
@@ -101,7 +93,6 @@ export const syncData = async (data: AppData): Promise<void> => {
         updates['/workItems'] = itemsObj;
     }
     if (data.departments) updates['/departments'] = data.departments;
-    
     await update(ref(db), updates);
   } catch (error) {
     console.error("Sync Data Failed:", error);
@@ -153,19 +144,33 @@ export const deleteMaintenanceLogFromCloud = async (logId: string): Promise<void
     const snapshot = await get(logsRef);
     if (snapshot.exists()) {
         const logs = snapshot.val();
-        const key = Object.keys(logs).find(k => logs[k].id === logId || k === logId);
+        const key = Object.keys(logs).find(k => logs[k] && (logs[k].id === logId || k === logId));
         if (key) await remove(ref(db, `maintenanceLogs/${key}`));
     }
 };
 
 export const deleteDailyWorkLogFromCloud = async (logId: string): Promise<void> => {
     if (!db) return;
-    const logsRef = ref(db, 'dailyWorkLogs');
-    const snapshot = await get(logsRef);
-    if (snapshot.exists()) {
-        const logs = snapshot.val();
-        const key = Object.keys(logs).find(k => logs[k].id === logId || k === logId);
-        if (key) await remove(ref(db, `dailyWorkLogs/${key}`));
+    try {
+      const logsRef = ref(db, 'dailyWorkLogs');
+      const snapshot = await get(logsRef);
+      if (snapshot.exists()) {
+          const logs = snapshot.val();
+          // البحث عن المفتاح (Key) المناسب سواء كان المفتاح هو الـ ID نفسه أو كان البند يحتوي على خاصية ID مطابقة
+          const key = Object.keys(logs).find(k => {
+              const item = logs[k];
+              return item && (item.id === logId || k === logId);
+          });
+          
+          if (key) {
+              await remove(ref(db, `dailyWorkLogs/${key}`));
+          } else {
+              console.warn("Daily Work Log not found in cloud with ID:", logId);
+          }
+      }
+    } catch (err) {
+      console.error("Error deleting work log from cloud:", err);
+      throw err;
     }
 };
 
@@ -175,7 +180,7 @@ export const updateTeamStatusInCloud = async (teamId: string, status: TeamStatus
     const snapshot = await get(teamsRef);
     if (snapshot.exists()) {
         const teams = snapshot.val();
-        const key = Object.keys(teams).find(k => teams[k].id === teamId || k === teamId);
+        const key = Object.keys(teams).find(k => teams[k] && (teams[k].id === teamId || k === teamId));
         if (key) {
             const updates: any = {};
             updates[`/teams/${key}/status`] = status;

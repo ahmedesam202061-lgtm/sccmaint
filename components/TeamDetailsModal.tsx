@@ -1,6 +1,6 @@
 
-import React from 'react';
-import { Team, TeamStatus, ShiftType } from '../types';
+import React, { useMemo } from 'react';
+import { Team, TeamStatus, Role } from '../types';
 import { 
   X, Truck, User, HardHat, Smartphone, Wrench, Calendar, 
   Info, Hash, Briefcase, Clock, ShieldCheck, MapPin, 
@@ -13,14 +13,21 @@ interface TeamDetailsModalProps {
   onEdit: (team: Team) => void;
   onDelete: (team: Team) => void;
   team: Team | null;
+  currentUserRole?: Role;
 }
 
-export const TeamDetailsModal: React.FC<TeamDetailsModalProps> = ({ isOpen, onClose, onEdit, onDelete, team }) => {
+export const TeamDetailsModal: React.FC<TeamDetailsModalProps> = ({ isOpen, onClose, onEdit, onDelete, team, currentUserRole }) => {
   if (!isOpen || !team) return null;
 
   const isInactive = team.status === TeamStatus.INACTIVE;
+  
+  // صلاحية المدير
+  const isManager = useMemo(() => {
+    return currentUserRole === Role.PROJECT_MANAGER || currentUserRole === Role.MAINTENANCE_MANAGER;
+  }, [currentUserRole]);
 
   const handleDelete = () => {
+    if (!isManager) return;
     if (window.confirm(`هل أنت متأكد تماماً من حذف الفريق والسيارة رقم (${team.vehicleId}) نهائياً؟`)) {
         onDelete(team);
         onClose();
@@ -47,13 +54,17 @@ export const TeamDetailsModal: React.FC<TeamDetailsModalProps> = ({ isOpen, onCl
             </div>
           </div>
           <div className="flex items-center gap-3">
-            <button onClick={() => onEdit(team)} className="p-3 bg-white/10 hover:bg-white/20 rounded-2xl transition-all flex items-center gap-2 font-black text-xs">
-              <Edit3 size={18} /> تعديل
-            </button>
-            <button onClick={handleDelete} className="p-3 bg-red-500/20 hover:bg-red-500 text-white rounded-2xl transition-all flex items-center gap-2 font-black text-xs">
-              <Trash2 size={18} /> حذف
-            </button>
-            <div className="w-px h-8 bg-white/20 mx-2"></div>
+            {isManager && (
+              <>
+                <button onClick={() => onEdit(team)} className="p-3 bg-white/10 hover:bg-white/20 rounded-2xl transition-all flex items-center gap-2 font-black text-xs">
+                  <Edit3 size={18} /> تعديل
+                </button>
+                <button onClick={handleDelete} className="p-3 bg-red-500/20 hover:bg-red-500 text-white rounded-2xl transition-all flex items-center gap-2 font-black text-xs">
+                  <Trash2 size={18} /> حذف
+                </button>
+                <div className="w-px h-8 bg-white/20 mx-2"></div>
+              </>
+            )}
             <button onClick={onClose} className="p-3 hover:bg-white/20 rounded-2xl transition-all">
               <X size={24} />
             </button>
@@ -62,7 +73,6 @@ export const TeamDetailsModal: React.FC<TeamDetailsModalProps> = ({ isOpen, onCl
 
         <div className="flex-1 overflow-y-auto p-8 bg-slate-50 custom-scrollbar">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            
             <div className="lg:col-span-1 space-y-6">
               <Section title="معلومات المركبة" icon={<Info size={18} />}>
                 <div className="bg-white p-6 rounded-[2rem] shadow-sm border border-slate-100 space-y-4">
@@ -78,7 +88,6 @@ export const TeamDetailsModal: React.FC<TeamDetailsModalProps> = ({ isOpen, onCl
                   </div>
                 </div>
               </Section>
-
               <Section title="الأدوات والعدد" icon={<Wrench size={18} />}>
                 <div className="bg-white p-6 rounded-[2rem] shadow-sm border border-slate-100">
                   {team.tools && team.tools.length > 0 ? (
@@ -95,9 +104,7 @@ export const TeamDetailsModal: React.FC<TeamDetailsModalProps> = ({ isOpen, onCl
                 </div>
               </Section>
             </div>
-
             <div className="lg:col-span-2 space-y-6">
-              
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <Section title="طاقم السائقين" icon={<User size={18} />}>
                   <div className="space-y-3">
@@ -107,7 +114,6 @@ export const TeamDetailsModal: React.FC<TeamDetailsModalProps> = ({ isOpen, onCl
                     {(team.drivers?.length || 0) === 0 && <EmptyCard text="لم يتم تعيين سائقين" />}
                   </div>
                 </Section>
-
                 <Section title="طاقم الفنيين" icon={<HardHat size={18} />}>
                   <div className="space-y-3">
                     {team.technicians?.map((tech) => (
@@ -117,7 +123,6 @@ export const TeamDetailsModal: React.FC<TeamDetailsModalProps> = ({ isOpen, onCl
                   </div>
                 </Section>
               </div>
-
               <Section title="العهد التقنية (الجوالات)" icon={<Smartphone size={18} />}>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {team.mobiles && team.mobiles.length > 0 ? (
@@ -151,9 +156,7 @@ export const TeamDetailsModal: React.FC<TeamDetailsModalProps> = ({ isOpen, onCl
                   )}
                 </div>
               </Section>
-
             </div>
-
           </div>
         </div>
 

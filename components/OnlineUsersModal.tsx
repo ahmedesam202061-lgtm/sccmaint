@@ -9,12 +9,13 @@ interface OnlineUsersModalProps {
   onlineUsers: User[];
 }
 
-export const OnlineUsersModal: React.FC<OnlineUsersModalProps> = ({ isOpen, onClose, onlineUsers }) => {
+// Fix: Destructure onlineUsers with a default empty array to avoid 'unknown' or 'undefined' access errors
+export const OnlineUsersModal: React.FC<OnlineUsersModalProps> = ({ isOpen, onClose, onlineUsers = [] }) => {
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-[200] bg-slate-900/60 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-300">
-      <div className="bg-white rounded-[2.5rem] shadow-2xl w-full max-w-md overflow-hidden border border-white/20 animate-in zoom-in-95 duration-300">
+      <div className="bg-white rounded-[2.5rem] shadow-2xl w-full max-md overflow-hidden border border-white/20 animate-in zoom-in-95 duration-300">
         <div className="p-8 bg-[#0F172A] text-white flex justify-between items-center">
           <div className="flex items-center gap-4">
             <div className="p-3 bg-blue-500/20 rounded-2xl">
