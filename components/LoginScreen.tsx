@@ -75,42 +75,42 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ users, onLogin, onRegi
   };
 
   return (
-    <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4 font-sans" dir="rtl">
-      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-200">
+    <div className="min-h-screen bg-slate-100 dark:bg-[#0F172A] flex items-center justify-center p-4 font-sans" dir="rtl">
+      <div className="bg-white dark:bg-slate-800 rounded-3xl shadow-2xl w-full max-w-md overflow-hidden border border-slate-200 dark:border-slate-700">
         {/* Company Branding Header */}
-        <div className="bg-white p-8 pb-4 text-center flex flex-col items-center">
+        <div className="bg-white dark:bg-slate-800 p-8 pb-4 text-center flex flex-col items-center">
             <div className="mb-6 flex flex-col items-center select-none transform transition-transform hover:scale-105 duration-300">
                 {/* SCC Part */}
                 <div className="relative leading-none">
-                    <h1 className="text-8xl font-black text-[#2e52a1] tracking-tighter" style={{ fontFamily: 'Arial, sans-serif' }}>
+                    <h1 className="text-8xl font-black text-[#2e52a1] dark:text-blue-400 tracking-tighter" style={{ fontFamily: 'Arial, sans-serif' }}>
                         SCC
                     </h1>
                 </div>
                 
                 {/* ALSHARHAN Part */}
-                <h2 className="text-2xl font-bold text-[#2e52a1] tracking-[0.25em] mt-2" style={{ fontFamily: 'Arial, sans-serif' }}>
+                <h2 className="text-2xl font-bold text-[#2e52a1] dark:text-blue-400 tracking-[0.25em] mt-2" style={{ fontFamily: 'Arial, sans-serif' }}>
                     ALSHARHAN
                 </h2>
 
                 {/* ARABIC Part */}
-                <h1 className="text-6xl font-bold text-[#2e52a1] mt-1" style={{ fontFamily: 'Tajawal, sans-serif' }}>
+                <h1 className="text-6xl font-bold text-[#2e52a1] dark:text-blue-400 mt-1" style={{ fontFamily: 'Tajawal, sans-serif' }}>
                     الشرهان
                 </h1>
             </div>
             
             <div className="w-full flex items-center gap-4 mt-2 px-4">
-                <div className="h-px bg-gray-200 flex-1"></div>
-                <span className="text-gray-500 text-sm font-semibold whitespace-nowrap px-2 py-1 bg-gray-50 rounded-full border border-gray-100">فرع الدوادمي</span>
-                <div className="h-px bg-gray-200 flex-1"></div>
+                <div className="h-px bg-gray-200 dark:bg-slate-700 flex-1"></div>
+                <span className="text-gray-500 dark:text-slate-400 text-sm font-semibold whitespace-nowrap px-2 py-1 bg-gray-50 dark:bg-slate-700 rounded-full border border-gray-100 dark:border-slate-600">فرع الدوادمي</span>
+                <div className="h-px bg-gray-200 dark:bg-slate-700 flex-1"></div>
             </div>
         </div>
 
         <div className="p-8 pt-2">
             <div className="text-center mb-8">
-                <h2 className="text-lg font-bold text-gray-700">
+                <h2 className="text-lg font-bold text-gray-700 dark:text-slate-200">
                     {isFirstRun ? 'إعداد النظام لأول مرة' : setupMode === 'create_pass' ? 'إنشاء كلمة مرور' : 'تسجيل الدخول'}
                 </h2>
-                <p className="text-gray-400 text-xs mt-1">
+                <p className="text-gray-400 dark:text-slate-500 text-xs mt-1">
                     {isFirstRun ? 'قم بإنشاء حساب المدير العام' : 'أدخل بيانات الاعتماد للمتابعة'}
                 </p>
             </div>
@@ -118,23 +118,23 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ users, onLogin, onRegi
             <form onSubmit={handleSubmit} className="space-y-5">
             {isFirstRun && (
                 <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">الاسم الكامل (المدير)</label>
+                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">الاسم الكامل (المدير)</label>
                 <div className="relative group">
                     <input
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className="w-full pl-3 pr-10 py-3 bg-gray-50 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#2e52a1] focus:border-[#2e52a1] outline-none transition-all group-hover:bg-white text-right shadow-sm"
+                    className="w-full pl-3 pr-10 py-3 bg-gray-50 dark:bg-slate-700 border border-gray-300 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-[#2e52a1] focus:border-[#2e52a1] outline-none transition-all group-hover:bg-white dark:group-hover:bg-slate-600 text-right shadow-sm dark:text-white"
                     required
                     />
-                    <UserIcon className="absolute right-3 top-3.5 h-5 w-5 text-gray-400" />
+                    <UserIcon className="absolute right-3 top-3.5 h-5 w-5 text-gray-400 dark:text-slate-500" />
                 </div>
                 </div>
             )}
 
             {setupMode === 'login' || isFirstRun ? (
                 <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">رقم الهوية / الإقامة</label>
+                    <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">رقم الهوية / الإقامة</label>
                     <div className="relative group">
                     <input
                         type="text"
@@ -144,18 +144,18 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ users, onLogin, onRegi
                             if (val.length <= 10) setIqama(val);
                         }}
                         maxLength={10}
-                        className="w-full pl-3 pr-10 py-3 bg-gray-50 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#2e52a1] focus:border-[#2e52a1] outline-none transition-all group-hover:bg-white text-right shadow-sm"
+                        className="w-full pl-3 pr-10 py-3 bg-gray-50 dark:bg-slate-700 border border-gray-300 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-[#2e52a1] focus:border-[#2e52a1] outline-none transition-all group-hover:bg-white dark:group-hover:bg-slate-600 text-right shadow-sm dark:text-white"
                         required
                         disabled={setupMode !== 'login' && !isFirstRun}
                         placeholder="10 أرقام"
                     />
-                    <UserIcon className="absolute right-3 top-3.5 h-5 w-5 text-gray-400" />
+                    <UserIcon className="absolute right-3 top-3.5 h-5 w-5 text-gray-400 dark:text-slate-500" />
                     </div>
                 </div>
             ) : null}
 
             <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label className="block text-sm font-medium text-gray-700 dark:text-slate-300 mb-1">
                     {setupMode === 'create_pass' ? 'كلمة المرور الجديدة' : 'كلمة المرور'}
                 </label>
                 <div className="relative group">
@@ -163,16 +163,16 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ users, onLogin, onRegi
                     type="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full pl-3 pr-10 py-3 bg-gray-50 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#2e52a1] focus:border-[#2e52a1] outline-none transition-all group-hover:bg-white text-right shadow-sm"
+                    className="w-full pl-3 pr-10 py-3 bg-gray-50 dark:bg-slate-700 border border-gray-300 dark:border-slate-600 rounded-xl focus:ring-2 focus:ring-[#2e52a1] focus:border-[#2e52a1] outline-none transition-all group-hover:bg-white dark:group-hover:bg-slate-600 text-right shadow-sm dark:text-white"
                     required
                 />
-                <Lock className="absolute right-3 top-3.5 h-5 w-5 text-gray-400" />
+                <Lock className="absolute right-3 top-3.5 h-5 w-5 text-gray-400 dark:text-slate-500" />
                 </div>
             </div>
 
             {error && (
-                <div className="bg-red-50 border-r-4 border-red-500 p-3 rounded-md animate-pulse">
-                    <p className="text-red-600 text-sm font-medium text-center">{error}</p>
+                <div className="bg-red-50 dark:bg-red-900/20 border-r-4 border-red-500 p-3 rounded-md animate-pulse">
+                    <p className="text-red-600 dark:text-red-400 text-sm font-medium text-center">{error}</p>
                 </div>
             )}
 
@@ -183,9 +183,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ users, onLogin, onRegi
                         id="rememberMe" 
                         checked={rememberMe}
                         onChange={e => setRememberMe(e.target.checked)}
-                        className="w-4 h-4 text-[#2e52a1] rounded border-gray-300 focus:ring-[#2e52a1] cursor-pointer"
+                        className="w-4 h-4 text-[#2e52a1] dark:text-blue-500 rounded border-gray-300 dark:border-slate-600 focus:ring-[#2e52a1] cursor-pointer"
                     />
-                    <label htmlFor="rememberMe" className="text-sm text-gray-600 select-none cursor-pointer">
+                    <label htmlFor="rememberMe" className="text-sm text-gray-600 dark:text-slate-400 select-none cursor-pointer">
                         الإبقاء متصلاً (تذكرني)
                     </label>
                 </div>
@@ -200,8 +200,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ users, onLogin, onRegi
             </button>
             </form>
         </div>
-        <div className="bg-gray-50 p-4 text-center border-t border-gray-100">
-            <p className="text-gray-400 text-xs font-medium dir-ltr">SCC Alsharhan Contracting Company © 2025</p>
+        <div className="bg-gray-50 dark:bg-slate-900/50 p-4 text-center border-t border-gray-100 dark:border-slate-700">
+            <p className="text-gray-400 dark:text-slate-500 text-xs font-medium dir-ltr">SCC Alsharhan Contracting Company © 2025</p>
         </div>
       </div>
     </div>

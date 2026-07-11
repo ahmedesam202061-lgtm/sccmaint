@@ -174,6 +174,11 @@ export const deleteDailyWorkLogFromCloud = async (logId: string): Promise<void> 
     }
 };
 
+export const clearDailyWorkLogs = async (): Promise<void> => {
+    if (!db) return;
+    await remove(ref(db, 'dailyWorkLogs'));
+};
+
 export const updateTeamStatusInCloud = async (teamId: string, status: TeamStatus, lastStatusComment?: string): Promise<void> => {
     if (!db) return;
     const teamsRef = ref(db, 'teams');

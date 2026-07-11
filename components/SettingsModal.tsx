@@ -172,14 +172,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[60] p-4 font-sans">
-      <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-5xl h-[85vh] flex flex-col overflow-hidden border border-gray-100">
-        <div className="flex justify-between items-center p-6 border-b bg-gray-50">
-          <h2 className="text-xl font-bold flex items-center gap-2 text-gray-800"><Settings className="text-blue-600" /> إعدادات النظام</h2>
-          <button onClick={onClose} className="p-2 hover:bg-white rounded-full transition-all shadow-sm text-gray-400 hover:text-gray-600"><X size={24}/></button>
+    <div className="fixed inset-0 bg-slate-900/80 flex items-center justify-center z-[180] p-4 font-sans">
+      <div className="bg-white dark:bg-slate-800 rounded-[3rem] shadow-2xl w-full max-w-5xl h-[85vh] flex flex-col overflow-hidden border border-white/20 dark:border-slate-700">
+        <div className="flex justify-between items-center p-8 border-b dark:border-slate-800 bg-white dark:bg-slate-900">
+          <h2 className="text-xl font-bold flex items-center gap-2 text-gray-800 dark:text-slate-100"><Settings className="text-blue-600 dark:text-blue-400" /> إعدادات النظام</h2>
+          <button onClick={onClose} className="p-2 hover:bg-white dark:hover:bg-slate-800 rounded-full transition-all shadow-sm text-gray-400 hover:text-gray-600 dark:hover:text-slate-300"><X size={24}/></button>
         </div>
 
-        <div className="flex border-b overflow-x-auto bg-white">
+        <div className="flex border-b dark:border-slate-800 overflow-x-auto bg-slate-50 dark:bg-slate-900/50">
           <TabButton active={activeTab === 'users'} onClick={() => setActiveTab('users')} icon={<Users size={18}/>} label="المستخدمين" />
           <TabButton active={activeTab === 'depts'} onClick={() => setActiveTab('depts')} icon={<Database size={18}/>} label="الأقسام" />
           <TabButton active={activeTab === 'work_items'} onClick={() => setActiveTab('work_items')} icon={<Briefcase size={18}/>} label="بنود الأعمال" />
@@ -187,36 +187,36 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <TabButton active={activeTab === 'cloud'} onClick={() => { setActiveTab('cloud'); setIsEditCloudMode(false); }} icon={<Cloud size={18}/>} label="السحابة" />
         </div>
 
-        <div className="flex-1 overflow-y-auto p-8 bg-gray-50/50">
+        <div className="flex-1 overflow-y-auto p-8 bg-white dark:bg-slate-800">
             {activeTab === 'users' && (
                 <div className="space-y-6">
-                    <form onSubmit={handleAddUser} className="bg-white p-6 rounded-2xl shadow-sm flex flex-col md:flex-row gap-4 items-end border border-gray-100">
+                    <form onSubmit={handleAddUser} className="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm flex flex-col md:flex-row gap-4 items-end border border-gray-100 dark:border-slate-700">
                         <div className="flex-1">
-                            <label className="text-xs font-bold text-gray-400 mb-1 block">الاسم</label>
-                            <input value={newUser.name} onChange={e=>setNewUser({...newUser, name: e.target.value})} className="w-full bg-gray-50 border rounded-xl p-3 font-bold focus:ring-2 focus:ring-blue-500 outline-none" required />
+                            <label className="text-xs font-bold text-gray-400 dark:text-slate-500 mb-1 block">الاسم</label>
+                            <input value={newUser.name} onChange={e=>setNewUser({...newUser, name: e.target.value})} className="w-full bg-gray-50 dark:bg-slate-700 border dark:border-slate-600 rounded-xl p-3 font-bold focus:ring-2 focus:ring-blue-500 outline-none dark:text-white" required />
                         </div>
                         <div className="flex-1">
-                            <label className="text-xs font-bold text-gray-400 mb-1 block">الهوية</label>
-                            <input value={newUser.iqama} onChange={e=>setNewUser({...newUser, iqama: e.target.value})} maxLength={10} className="w-full bg-gray-50 border rounded-xl p-3 font-bold focus:ring-2 focus:ring-blue-500 outline-none" required />
+                            <label className="text-xs font-bold text-gray-400 dark:text-slate-500 mb-1 block">الهوية</label>
+                            <input value={newUser.iqama} onChange={e=>setNewUser({...newUser, iqama: e.target.value})} maxLength={10} className="w-full bg-gray-50 dark:bg-slate-700 border dark:border-slate-600 rounded-xl p-3 font-bold focus:ring-2 focus:ring-blue-500 outline-none dark:text-white" required />
                         </div>
                         <div className="flex-1">
-                            <label className="text-xs font-bold text-gray-400 mb-1 block">الصلاحية</label>
-                            <select value={newUser.role} onChange={e=>setNewUser({...newUser, role: e.target.value as Role})} className="w-full bg-gray-50 border rounded-xl p-3 font-bold outline-none">
+                            <label className="text-xs font-bold text-gray-400 dark:text-slate-500 mb-1 block">الصلاحية</label>
+                            <select value={newUser.role} onChange={e=>setNewUser({...newUser, role: e.target.value as Role})} className="w-full bg-gray-50 dark:bg-slate-700 border dark:border-slate-600 rounded-xl p-3 font-bold outline-none dark:text-white">
                                 {Object.values(Role).map(r => <option key={r} value={r}>{r}</option>)}
                             </select>
                         </div>
                         <button type="submit" className="bg-blue-600 text-white p-4 rounded-xl hover:bg-blue-700 transition-all shadow-md active:scale-95"><Plus size={20}/></button>
                     </form>
-                    <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-sm">
+                    <div className="bg-white dark:bg-slate-800 rounded-2xl border border-gray-100 dark:border-slate-700 overflow-hidden shadow-sm">
                         {users.map(u => (
-                            <div key={u.id} className="flex items-center justify-between p-4 border-b last:border-0 hover:bg-gray-50 transition-colors">
+                            <div key={u.id} className="flex items-center justify-between p-4 border-b dark:border-slate-700 last:border-0 hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors">
                                 <div className="flex items-center gap-4">
                                     <img src={u.avatar} className="w-10 h-10 rounded-lg shadow-sm" />
-                                    <div><p className="font-bold text-gray-800">{u.name}</p><p className="text-xs text-gray-400">{u.iqama} - {u.role}</p></div>
+                                    <div><p className="font-bold text-gray-800 dark:text-slate-100">{u.name}</p><p className="text-xs text-gray-400 dark:text-slate-500">{u.iqama} - {u.role}</p></div>
                                 </div>
                                 <div className="flex gap-2">
-                                    <button onClick={() => onResetPassword(u.id)} className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg" title="تصفير الباسورد"><KeyRound size={18}/></button>
-                                    <button onClick={() => onDeleteUser(u.id)} className="p-2 text-red-500 hover:bg-red-50 rounded-lg"><Trash2 size={18}/></button>
+                                    <button onClick={() => onResetPassword(u.id)} className="p-2 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded-lg" title="تصفير الباسورد"><KeyRound size={18}/></button>
+                                    <button onClick={() => onDeleteUser(u.id)} className="p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-lg"><Trash2 size={18}/></button>
                                 </div>
                             </div>
                         ))}
@@ -226,39 +226,39 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {activeTab === 'work_items' && (
                 <div className="space-y-6">
-                    <form onSubmit={handleAddWorkItem} className="bg-white p-6 rounded-2xl shadow-sm grid grid-cols-1 md:grid-cols-4 gap-4 items-end border border-gray-100">
+                    <form onSubmit={handleAddWorkItem} className="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm grid grid-cols-1 md:grid-cols-4 gap-4 items-end border border-gray-100 dark:border-slate-700">
                         <div>
-                            <label className="text-xs font-bold text-gray-400 mb-1 block">رقم البند</label>
-                            <input value={newItem.itemNumber} onChange={e=>setNewItem({...newItem, itemNumber: e.target.value})} className="w-full bg-gray-50 border rounded-xl p-3 font-bold" required placeholder="مثال: 101" />
+                            <label className="text-xs font-bold text-gray-400 dark:text-slate-500 mb-1 block">رقم البند</label>
+                            <input value={newItem.itemNumber} onChange={e=>setNewItem({...newItem, itemNumber: e.target.value})} className="w-full bg-gray-50 dark:bg-slate-700 border dark:border-slate-600 rounded-xl p-3 font-bold dark:text-white" required placeholder="مثال: 101" />
                         </div>
                         <div className="md:col-span-2">
-                            <label className="text-xs font-bold text-gray-400 mb-1 block">الوصف</label>
-                            <input value={newItem.description} onChange={e=>setNewItem({...newItem, description: e.target.value})} className="w-full bg-gray-50 border rounded-xl p-3 font-bold" required placeholder="وصف العمل المنفذ..." />
+                            <label className="text-xs font-bold text-gray-400 dark:text-slate-500 mb-1 block">الوصف</label>
+                            <input value={newItem.description} onChange={e=>setNewItem({...newItem, description: e.target.value})} className="w-full bg-gray-50 dark:bg-slate-700 border dark:border-slate-600 rounded-xl p-3 font-bold dark:text-white" required placeholder="وصف العمل المنفذ..." />
                         </div>
                         <div>
-                            <label className="text-xs font-bold text-gray-400 mb-1 block">السعر (ريال)</label>
+                            <label className="text-xs font-bold text-gray-400 dark:text-slate-500 mb-1 block">السعر (ريال)</label>
                             <div className="flex gap-2">
-                                <input type="number" value={newItem.price} onChange={e=>setNewItem({...newItem, price: Number(e.target.value)})} className="flex-1 bg-gray-50 border rounded-xl p-3 font-bold" required />
+                                <input type="number" value={newItem.price} onChange={e=>setNewItem({...newItem, price: Number(e.target.value)})} className="flex-1 bg-gray-50 dark:bg-slate-700 border dark:border-slate-600 rounded-xl p-3 font-bold dark:text-white" required />
                                 <button type="submit" className="bg-green-600 text-white p-4 rounded-xl shadow-md"><Plus size={20}/></button>
                             </div>
                         </div>
                     </form>
-                    <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-sm">
+                    <div className="bg-white dark:bg-slate-800 rounded-2xl border border-gray-100 dark:border-slate-700 overflow-hidden shadow-sm">
                         <table className="w-full text-right">
-                            <thead className="bg-gray-50 border-b">
+                            <thead className="bg-gray-50 dark:bg-slate-900 border-b dark:border-slate-700">
                                 <tr>
-                                    <th className="p-4 font-bold text-xs text-gray-400">رقم البند</th>
-                                    <th className="p-4 font-bold text-xs text-gray-400">الوصف</th>
-                                    <th className="p-4 font-bold text-xs text-gray-400">السعر</th>
-                                    <th className="p-4 font-bold text-xs text-gray-400 text-center">الإجراء</th>
+                                    <th className="p-4 font-bold text-xs text-gray-400 dark:text-slate-500">رقم البند</th>
+                                    <th className="p-4 font-bold text-xs text-gray-400 dark:text-slate-500">الوصف</th>
+                                    <th className="p-4 font-bold text-xs text-gray-400 dark:text-slate-500">السعر</th>
+                                    <th className="p-4 font-bold text-xs text-gray-400 dark:text-slate-500 text-center">الإجراء</th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-gray-50">
+                            <tbody className="divide-y divide-gray-50 dark:divide-slate-700">
                                 {workItems.map(item => (
-                                    <tr key={item.id} className="hover:bg-gray-50 transition-colors">
-                                        <td className="p-4 font-black text-blue-600">{item.itemNumber}</td>
-                                        <td className="p-4 font-bold text-gray-700">{item.description}</td>
-                                        <td className="p-4 font-black text-green-600">{item.price} ريال</td>
+                                    <tr key={item.id} className="hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors">
+                                        <td className="p-4 font-black text-blue-600 dark:text-blue-400">{item.itemNumber}</td>
+                                        <td className="p-4 font-bold text-gray-700 dark:text-slate-200">{item.description}</td>
+                                        <td className="p-4 font-black text-green-600 dark:text-green-400">{item.price} ريال</td>
                                         <td className="p-4 text-center">
                                             <button onClick={() => deleteWorkItem(item.id)} className="text-red-400 hover:text-red-600 p-2 rounded-lg transition-colors"><Trash2 size={18}/></button>
                                         </td>
@@ -278,14 +278,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           onUpdateDepts([...departments, newDept.trim()]);
                           setNewDept('');
                         }
-                    }} className="bg-white p-6 rounded-2xl shadow-sm flex gap-4 border border-gray-100">
-                        <input value={newDept} onChange={e=>setNewDept(e.target.value)} className="flex-1 bg-gray-50 border rounded-xl p-3 font-bold" placeholder="اسم القسم الجديد..." />
+                    }} className="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm flex gap-4 border border-gray-100 dark:border-slate-700">
+                        <input value={newDept} onChange={e=>setNewDept(e.target.value)} className="flex-1 bg-gray-50 dark:bg-slate-700 border dark:border-slate-600 rounded-xl p-3 font-bold dark:text-white" placeholder="اسم القسم الجديد..." />
                         <button type="submit" className="bg-blue-600 text-white px-8 rounded-xl font-bold shadow-md">إضافة</button>
                     </form>
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                         {departments.map(d => (
-                            <div key={d} className="bg-white p-4 rounded-xl border border-gray-100 flex justify-between items-center shadow-sm">
-                                <span className="font-bold text-gray-700">{d}</span>
+                            <div key={d} className="bg-white dark:bg-slate-800 p-4 rounded-xl border border-gray-100 dark:border-slate-700 flex justify-between items-center shadow-sm">
+                                <span className="font-bold text-gray-700 dark:text-slate-200">{d}</span>
                                 <button onClick={() => onUpdateDepts(departments.filter(x => x !== d))} className="text-red-400 hover:text-red-600 transition-colors"><Trash2 size={18}/></button>
                             </div>
                         ))}
@@ -296,29 +296,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {activeTab === 'data' && (
                 <div className="space-y-8">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div className="bg-white p-8 rounded-[2rem] border border-gray-100 shadow-sm flex flex-col items-center text-center">
-                            <div className="w-16 h-16 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center mb-4"><Download size={32}/></div>
-                            <h3 className="text-lg font-bold text-gray-800 mb-2">تنزيل نموذج كامل</h3>
-                            <p className="text-sm text-gray-400 mb-6">نموذج Excel مطور يشمل أعمدة مستقلة لكل فني، سائق، أداة، وجوال لضمان دقة الاستيراد.</p>
+                        <div className="bg-white dark:bg-slate-800 p-8 rounded-[2rem] border border-gray-100 dark:border-slate-700 shadow-sm flex flex-col items-center text-center">
+                            <div className="w-16 h-16 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-2xl flex items-center justify-center mb-4"><Download size={32}/></div>
+                            <h3 className="text-lg font-bold text-gray-800 dark:text-slate-100 mb-2">تنزيل نموذج كامل</h3>
+                            <p className="text-sm text-gray-400 dark:text-slate-500 mb-6">نموذج Excel مطور يشمل أعمدة مستقلة لكل فني، سائق، أداة، وجوال لضمان دقة الاستيراد.</p>
                             <button onClick={downloadExcelTemplate} className="w-full bg-[#2e52a1] text-white py-4 rounded-2xl font-bold shadow-lg shadow-blue-500/20 active:scale-95 transition-all">تحميل النموذج الشامل</button>
                         </div>
-                        <div className="bg-white p-8 rounded-[2rem] border border-gray-100 shadow-sm flex flex-col items-center text-center">
-                            <div className="w-16 h-16 bg-green-50 text-green-600 rounded-2xl flex items-center justify-center mb-4"><Upload size={32}/></div>
-                            <h3 className="text-lg font-bold text-gray-800 mb-2">رفع البيانات الشاملة</h3>
-                            <p className="text-sm text-gray-400 mb-6">ارفع ملف Excel المعبأ لاستيراد الفرق بجميع تفاصيل الطواقم والعهد دفعة واحدة.</p>
+                        <div className="bg-white dark:bg-slate-800 p-8 rounded-[2rem] border border-gray-100 dark:border-slate-700 shadow-sm flex flex-col items-center text-center">
+                            <div className="w-16 h-16 bg-green-50 dark:bg-green-900/30 text-green-600 dark:text-green-400 rounded-2xl flex items-center justify-center mb-4"><Upload size={32}/></div>
+                            <h3 className="text-lg font-bold text-gray-800 dark:text-slate-100 mb-2">رفع البيانات الشاملة</h3>
+                            <p className="text-sm text-gray-400 dark:text-slate-500 mb-6">ارفع ملف Excel المعبأ لاستيراد الفرق بجميع تفاصيل الطواقم والعهد دفعة واحدة.</p>
                             <input type="file" ref={fileInputRef} onChange={handleFileUpload} accept=".xlsx, .xls" className="hidden" />
                             <button onClick={() => fileInputRef.current?.click()} className="w-full bg-green-600 text-white py-4 rounded-2xl font-bold shadow-lg shadow-green-500/20 active:scale-95 transition-all">اختيار الملف ورفعه</button>
                         </div>
                     </div>
                     
-                    <div className="pt-8 border-t border-gray-200">
+                    <div className="pt-8 border-t border-gray-200 dark:border-slate-700">
                         <h4 className="text-xs font-black text-red-500 uppercase tracking-widest mb-4 flex items-center gap-2">
                             <AlertTriangle size={14}/> إجراءات خطيرة
                         </h4>
-                        <div className="bg-red-50 p-6 rounded-3xl border border-red-100 flex flex-col md:flex-row items-center justify-between gap-6">
+                        <div className="bg-red-50 dark:bg-red-900/20 p-6 rounded-3xl border border-red-100 dark:border-red-900/30 flex flex-col md:flex-row items-center justify-between gap-6">
                             <div>
-                                <h3 className="text-lg font-bold text-red-800">مسح كافة السيارات</h3>
-                                <p className="text-sm text-red-600/70 font-medium">سيتم حذف جميع بيانات الفرق والسيارات والعهد المسجلة نهائياً من قاعدة البيانات السحابية.</p>
+                                <h3 className="text-lg font-bold text-red-800 dark:text-red-400">مسح كافة السيارات</h3>
+                                <p className="text-sm text-red-600/70 dark:text-red-400/70 font-medium">سيتم حذف جميع بيانات الفرق والسيارات والعهد المسجلة نهائياً من قاعدة البيانات السحابية.</p>
                             </div>
                             <button 
                                 onClick={onClearAllTeams}
@@ -329,9 +329,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         </div>
                     </div>
 
-                    <div className="bg-blue-50 border border-blue-200 p-6 rounded-2xl flex gap-4">
-                        <AlertTriangle className="text-blue-600 shrink-0" size={24}/>
-                        <p className="text-xs text-blue-800 font-bold leading-relaxed">
+                    <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800/30 p-6 rounded-2xl flex gap-4">
+                        <AlertTriangle className="text-blue-600 dark:text-blue-400 shrink-0" size={24}/>
+                        <p className="text-xs text-blue-800 dark:text-blue-300 font-bold leading-relaxed">
                             تنبيه: عند استيراد البيانات من ملف Excel المطور، سيقوم النظام تلقائياً بإنشاء الطواقم (سائقين وفنيين) وتوزيع العهد التقنية والأدوات بناءً على الأعمدة المعبأة.
                         </p>
                     </div>
@@ -340,26 +340,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {activeTab === 'cloud' && (
                 <div className="max-w-3xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4">
-                    <div className="bg-white p-8 rounded-[2.5rem] border border-gray-100 shadow-sm space-y-6 relative overflow-hidden">
+                    <div className="bg-white dark:bg-slate-800 p-8 rounded-[2.5rem] border border-gray-100 dark:border-slate-700 shadow-sm space-y-6 relative overflow-hidden">
                         {!isEditCloudMode ? (
                           <div className="text-center py-6 space-y-6">
-                            <div className="w-24 h-24 bg-blue-50 text-[#2e52a1] rounded-[2rem] flex items-center justify-center mx-auto shadow-inner">
+                            <div className="w-24 h-24 bg-blue-50 dark:bg-blue-900/30 text-[#2e52a1] dark:text-blue-400 rounded-[2rem] flex items-center justify-center mx-auto shadow-inner">
                               <Cloud size={48} className="animate-pulse" />
                             </div>
                             <div>
-                              <h3 className="text-xl font-black text-gray-800">قاعدة البيانات السحابية</h3>
-                              <p className="text-sm text-gray-400 mt-2 max-w-sm mx-auto leading-relaxed">
+                              <h3 className="text-xl font-black text-gray-800 dark:text-slate-100">قاعدة البيانات السحابية</h3>
+                              <p className="text-sm text-gray-400 dark:text-slate-500 mt-2 max-w-sm mx-auto leading-relaxed">
                                 النظام مربوط حالياً بقاعدة بيانات Firebase مركزية لضمان مزامنة البيانات بين جميع المستخدمين.
                               </p>
                             </div>
-                            <div className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-50 text-emerald-600 rounded-full border border-emerald-100">
+                            <div className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 rounded-full border border-emerald-100 dark:border-emerald-800/30">
                                 <div className="w-2 h-2 bg-emerald-500 rounded-full animate-ping"></div>
                                 <span className="text-xs font-black">الاتصال نشط ومستقر</span>
                             </div>
                             <div className="pt-4">
                               <button 
                                 onClick={() => setIsEditCloudMode(true)}
-                                className="px-8 py-4 bg-gray-100 text-gray-600 hover:bg-gray-900 hover:text-white rounded-2xl font-black text-xs transition-all flex items-center gap-2 mx-auto shadow-sm"
+                                className="px-8 py-4 bg-gray-100 dark:bg-slate-700 text-gray-600 dark:text-slate-300 hover:bg-gray-900 dark:hover:bg-slate-600 hover:text-white rounded-2xl font-black text-xs transition-all flex items-center gap-2 mx-auto shadow-sm"
                               >
                                 <Lock size={16}/> تعديل إعدادات الربط
                               </button>
@@ -367,12 +367,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           </div>
                         ) : (
                           <div className="space-y-6">
-                            <div className="flex items-center justify-between border-b pb-6">
+                            <div className="flex items-center justify-between border-b dark:border-slate-700 pb-6">
                                 <div className="flex items-center gap-4">
-                                    <div className="w-12 h-12 bg-amber-50 text-amber-600 rounded-xl flex items-center justify-center shadow-sm"><Settings2 size={24}/></div>
+                                    <div className="w-12 h-12 bg-amber-50 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 rounded-xl flex items-center justify-center shadow-sm"><Settings2 size={24}/></div>
                                     <div>
-                                        <h3 className="font-black text-lg text-gray-800">تعديل إعدادات Firebase</h3>
-                                        <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest mt-1">Advanced Connection Setup</p>
+                                        <h3 className="font-black text-lg text-gray-800 dark:text-slate-100">تعديل إعدادات Firebase</h3>
+                                        <p className="text-[10px] text-gray-400 dark:text-slate-500 font-bold uppercase tracking-widest mt-1">Advanced Connection Setup</p>
                                     </div>
                                 </div>
                                 <button onClick={() => setIsEditCloudMode(false)} className="p-2 text-gray-400 hover:text-red-500 transition-colors"><X size={20}/></button>
@@ -390,7 +390,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             <div className="pt-6 flex gap-3">
                                 <button 
                                     onClick={() => setIsEditCloudMode(false)}
-                                    className="flex-1 py-5 bg-gray-50 text-gray-400 font-black rounded-2xl hover:bg-gray-100 transition-all border"
+                                    className="flex-1 py-5 bg-gray-50 dark:bg-slate-700 text-gray-400 dark:text-slate-400 font-black rounded-2xl hover:bg-gray-100 dark:hover:bg-slate-600 transition-all border dark:border-slate-600"
                                 >
                                     إلغاء
                                 </button>
@@ -417,19 +417,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 };
 
 const TabButton: React.FC<{ active: boolean; onClick: () => void; icon: React.ReactNode; label: string }> = ({ active, onClick, icon, label }) => (
-  <button onClick={onClick} className={`flex items-center gap-2 px-6 py-4 font-bold text-sm transition-all border-b-2 ${active ? 'text-blue-600 border-blue-600 bg-blue-50/50' : 'text-gray-400 border-transparent hover:text-gray-600 hover:bg-gray-50'}`}>
+  <button onClick={onClick} className={`flex items-center gap-2 px-6 py-4 font-bold text-sm transition-all border-b-2 ${active ? 'text-blue-600 dark:text-blue-400 border-blue-600 dark:border-blue-400 bg-blue-50/50 dark:bg-blue-900/20' : 'text-gray-400 dark:text-slate-500 border-transparent hover:text-gray-600 dark:hover:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-700'}`}>
     {icon} {label}
   </button>
 );
 
 const CloudInput: React.FC<{ label: string; value: string; onChange: (v: string) => void }> = ({ label, value, onChange }) => (
     <div className="space-y-1">
-        <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-2">{label}</label>
+        <label className="text-[10px] font-black text-gray-400 dark:text-slate-500 uppercase tracking-widest px-2">{label}</label>
         <input 
             type="text" 
             value={value} 
             onChange={e => onChange(e.target.value)} 
-            className="w-full bg-gray-50 border border-gray-200 p-3 rounded-xl font-mono text-xs outline-none focus:bg-white focus:border-blue-500 transition-all shadow-sm"
+            className="w-full bg-gray-50 dark:bg-slate-700 border border-gray-200 dark:border-slate-600 p-3 rounded-xl font-mono text-xs outline-none focus:bg-white dark:focus:bg-slate-600 focus:border-blue-500 transition-all shadow-sm dark:text-white"
             placeholder={`Enter ${label}...`}
         />
     </div>

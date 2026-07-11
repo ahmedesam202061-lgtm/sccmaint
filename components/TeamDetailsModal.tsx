@@ -17,14 +17,14 @@ interface TeamDetailsModalProps {
 }
 
 export const TeamDetailsModal: React.FC<TeamDetailsModalProps> = ({ isOpen, onClose, onEdit, onDelete, team, currentUserRole }) => {
-  if (!isOpen || !team) return null;
-
-  const isInactive = team.status === TeamStatus.INACTIVE;
-  
   // صلاحية المدير
   const isManager = useMemo(() => {
     return currentUserRole === Role.PROJECT_MANAGER || currentUserRole === Role.MAINTENANCE_MANAGER;
   }, [currentUserRole]);
+
+  if (!isOpen || !team) return null;
+
+  const isInactive = team.status === TeamStatus.INACTIVE;
 
   const handleDelete = () => {
     if (!isManager) return;
@@ -35,12 +35,12 @@ export const TeamDetailsModal: React.FC<TeamDetailsModalProps> = ({ isOpen, onCl
   };
 
   return (
-    <div className="fixed inset-0 z-[180] bg-slate-900/80 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-300">
-      <div className="bg-white rounded-[3rem] shadow-2xl w-full max-w-5xl h-[90vh] flex flex-col overflow-hidden border border-white/20 animate-in zoom-in-95 duration-300">
+    <div className="fixed inset-0 z-[180] bg-slate-900/80 flex items-center justify-center p-4 animate-in fade-in duration-300">
+      <div className="bg-white dark:bg-slate-800 rounded-[3rem] shadow-2xl w-full max-w-5xl h-[90vh] flex flex-col overflow-hidden border border-white/20 dark:border-slate-700 animate-in zoom-in-95 duration-300">
         
-        <div className={`p-8 flex justify-between items-center text-white ${isInactive ? 'bg-red-600' : 'bg-[#2e52a1]'}`}>
+        <div className={`p-8 flex justify-between items-center text-white ${isInactive ? 'bg-red-600' : 'bg-[#2e52a1] dark:bg-slate-950'}`}>
           <div className="flex items-center gap-6">
-            <div className="p-4 bg-white/20 rounded-3xl backdrop-blur-md">
+            <div className="p-4 bg-white/20 rounded-3xl">
               <Truck size={40} />
             </div>
             <div>
@@ -71,35 +71,35 @@ export const TeamDetailsModal: React.FC<TeamDetailsModalProps> = ({ isOpen, onCl
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-8 bg-slate-50 custom-scrollbar">
+        <div className="flex-1 overflow-y-auto p-8 bg-slate-50 dark:bg-slate-900/50 custom-scrollbar">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
             <div className="lg:col-span-1 space-y-6">
               <Section title="معلومات المركبة" icon={<Info size={18} />}>
-                <div className="bg-white p-6 rounded-[2rem] shadow-sm border border-slate-100 space-y-4">
+                <div className="bg-white dark:bg-slate-800 p-6 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700 space-y-4">
                   <InfoRow label="الموديل" value={team.vehicleModel} icon={<Calendar size={14}/>} />
                   <InfoRow label="الوردية" value={team.shift} icon={<Clock size={14}/>} />
                   <InfoRow label="نوع الملكية" value={team.isRented ? 'مستأجرة' : 'ملكية خاصة'} icon={<Briefcase size={14}/>} />
                   {team.isRented && <InfoRow label="شركة التأجير" value={team.rentalCompany || '-'} icon={<MapPin size={14}/>} />}
-                  <div className="pt-4 border-t">
-                    <p className="text-[10px] font-black text-slate-400 uppercase mb-2">آخر ملاحظة للحالة</p>
-                    <p className="text-xs font-bold text-slate-600 leading-relaxed bg-slate-50 p-4 rounded-xl italic">
+                  <div className="pt-4 border-t dark:border-slate-700">
+                    <p className="text-[10px] font-black text-slate-400 dark:text-slate-500 uppercase mb-2">آخر ملاحظة للحالة</p>
+                    <p className="text-xs font-bold text-slate-600 dark:text-slate-300 leading-relaxed bg-slate-50 dark:bg-slate-900/50 p-4 rounded-xl italic">
                        "{team.lastStatusComment || 'لا توجد ملاحظات مسجلة'}"
                     </p>
                   </div>
                 </div>
               </Section>
               <Section title="الأدوات والعدد" icon={<Wrench size={18} />}>
-                <div className="bg-white p-6 rounded-[2rem] shadow-sm border border-slate-100">
+                <div className="bg-white dark:bg-slate-800 p-6 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700">
                   {team.tools && team.tools.length > 0 ? (
                     <div className="flex flex-wrap gap-2">
                       {team.tools.map((tool, idx) => (
-                        <span key={idx} className="px-4 py-2 bg-slate-100 text-slate-600 rounded-xl font-black text-[10px] flex items-center gap-2">
+                        <span key={idx} className="px-4 py-2 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-xl font-black text-[10px] flex items-center gap-2">
                           <Settings size={12} /> {tool}
                         </span>
                       ))}
                     </div>
                   ) : (
-                    <p className="text-xs font-bold text-slate-400 text-center py-4">لا توجد أدوات مسجلة</p>
+                    <p className="text-xs font-bold text-slate-400 dark:text-slate-500 text-center py-4">لا توجد أدوات مسجلة</p>
                   )}
                 </div>
               </Section>
@@ -109,7 +109,7 @@ export const TeamDetailsModal: React.FC<TeamDetailsModalProps> = ({ isOpen, onCl
                 <Section title="طاقم السائقين" icon={<User size={18} />}>
                   <div className="space-y-3">
                     {team.drivers?.map((driver) => (
-                      <StaffCard key={driver.id} name={driver.name} iqama={driver.iqama} role="سائق" color="bg-blue-50 text-blue-700" />
+                      <StaffCard key={driver.id} name={driver.name} iqama={driver.iqama} role="سائق" color="bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400" />
                     ))}
                     {(team.drivers?.length || 0) === 0 && <EmptyCard text="لم يتم تعيين سائقين" />}
                   </div>
@@ -117,7 +117,7 @@ export const TeamDetailsModal: React.FC<TeamDetailsModalProps> = ({ isOpen, onCl
                 <Section title="طاقم الفنيين" icon={<HardHat size={18} />}>
                   <div className="space-y-3">
                     {team.technicians?.map((tech) => (
-                      <StaffCard key={tech.id} name={tech.name} iqama={tech.iqama} role="فني" color="bg-emerald-50 text-emerald-700" />
+                      <StaffCard key={tech.id} name={tech.name} iqama={tech.iqama} role="فني" color="bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-400" />
                     ))}
                     {(team.technicians?.length || 0) === 0 && <EmptyCard text="لم يتم تعيين فنيين" />}
                   </div>
@@ -127,24 +127,24 @@ export const TeamDetailsModal: React.FC<TeamDetailsModalProps> = ({ isOpen, onCl
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {team.mobiles && team.mobiles.length > 0 ? (
                     team.mobiles.map((mobile) => (
-                      <div key={mobile.id} className="bg-white p-6 rounded-[2rem] shadow-sm border border-slate-100 flex flex-col gap-4">
+                      <div key={mobile.id} className="bg-white dark:bg-slate-800 p-6 rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-700 flex flex-col gap-4">
                         <div className="flex items-center gap-4">
-                          <div className="p-3 bg-slate-100 rounded-2xl text-slate-600">
+                          <div className="p-3 bg-slate-100 dark:bg-slate-700 rounded-2xl text-slate-600 dark:text-slate-300">
                             <Smartphone size={20} />
                           </div>
                           <div>
-                            <p className="font-black text-sm">{mobile.type || 'جوال ذكي'}</p>
-                            <p className="text-[10px] text-slate-400 font-bold">المستلم: {mobile.receivedBy}</p>
+                            <p className="font-black text-sm dark:text-slate-100">{mobile.type || 'جوال ذكي'}</p>
+                            <p className="text-[10px] text-slate-400 dark:text-slate-500 font-bold">المستلم: {mobile.receivedBy}</p>
                           </div>
                         </div>
-                        <div className="grid grid-cols-2 gap-2 border-t pt-4">
+                        <div className="grid grid-cols-2 gap-2 border-t dark:border-slate-700 pt-4">
                           <div className="space-y-1">
-                            <p className="text-[9px] font-black text-slate-300 uppercase">Serial</p>
-                            <p className="text-[10px] font-black font-mono text-slate-600">{mobile.serial}</p>
+                            <p className="text-[9px] font-black text-slate-300 dark:text-slate-500 uppercase">Serial</p>
+                            <p className="text-[10px] font-black font-mono text-slate-600 dark:text-slate-400">{mobile.serial}</p>
                           </div>
                           <div className="space-y-1">
-                            <p className="text-[9px] font-black text-slate-300 uppercase">SIM Serial</p>
-                            <p className="text-[10px] font-black font-mono text-slate-600">{mobile.simSerial}</p>
+                            <p className="text-[9px] font-black text-slate-300 dark:text-slate-500 uppercase">SIM Serial</p>
+                            <p className="text-[10px] font-black font-mono text-slate-600 dark:text-slate-400">{mobile.simSerial}</p>
                           </div>
                         </div>
                       </div>
@@ -160,10 +160,10 @@ export const TeamDetailsModal: React.FC<TeamDetailsModalProps> = ({ isOpen, onCl
           </div>
         </div>
 
-        <div className="p-8 border-t bg-white flex justify-center">
+        <div className="p-8 border-t dark:border-slate-700 bg-white dark:bg-slate-800 flex justify-center">
           <button 
             onClick={onClose}
-            className="px-12 py-4 bg-slate-900 text-white rounded-2xl font-black text-sm shadow-xl active:scale-95 transition-all"
+            className="px-12 py-4 bg-slate-900 dark:bg-slate-700 text-white rounded-2xl font-black text-sm shadow-xl active:scale-95 transition-all"
           >
             إغلاق التفاصيل
           </button>

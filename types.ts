@@ -105,6 +105,14 @@ export interface ActivityLog {
   timestamp: number;
 }
 
+export interface ProductivityFilter {
+  type: 'all' | 'month' | 'year' | 'custom';
+  month?: number; // 1-12
+  year?: number;
+  startDate?: number;
+  endDate?: number;
+}
+
 export interface AppData {
   teams: Team[];
   users: User[];
